@@ -69,3 +69,20 @@ export async function checkRateLimit(kv, ip, { prefix = "iv", max = 20, windowSe
   }
   return true;
 }
+
+/**
+ * Cloudflare Workers Rate Limiting 바인딩으로 센다(wrangler.toml [[ratelimits]]). KV 를 쓰지 않는다 — checkRateLimit 은
+ * 허용된 요청마다 KV 에 써서, 로그인 없이 부를 수 있는 경로(/interview/start, /ai/keys)를 IP 하나로 반복 호출하면
+ * 하루 KV 쓰기 1,000회를 다 써 사이트가 멈출 수 있었다(2026-11-30 점검). 바인딩이 없으면(로컬 dev) KV 방식으로 센다.
+ * 바인딩이 실패하면 통과시킨다(가용성 우선).
+ */
+export async function allowRequest(binding, kv, ip, kvOpts) {
+  if (!binding) return checkRateLimit(kv, ip, kvOpts);
+  if (!ip) return true;
+  try {
+    const { success } = await binding.limit({ key: ip });
+    return success !== false;
+  } catch {
+    return true;
+  }
+}

@@ -1,7 +1,7 @@
 // CORS 허용 목록과 IP 레이트리밋 테스트.  cd cpx-worker && node --test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allowedOrigins, corsFor, checkRateLimit } from "../src/guards.js";
+import { allowedOrigins, corsFor, checkRateLimit, allowRequest } from "../src/guards.js";
 
 const req = (origin) => new Request("https://w.test/x", { headers: origin ? { Origin: origin } : {} });
 
@@ -69,4 +69,19 @@ test("레이트리밋: KV 가 실패해도 정상 사용자는 막지 않는다"
   assert.equal(await checkRateLimit(broken, "1.1.1.1"), true);
   const putFails = { get: async () => null, put: async () => { throw new Error("kv down"); } };
   assert.equal(await checkRateLimit(putFails, "1.1.1.1"), true);
+});
+
+test("요청 제한 바인딩: 있으면 KV 를 쓰지 않고 바인딩 판정을 따르며, 실패하면 통과시킨다", async () => {
+  const kv = fakeKv();
+  const calls = [];
+  const binding = { limit: async ({ key }) => (calls.push(key), { success: calls.length <= 2 }) };
+  assert.equal(await allowRequest(binding, kv, "9.9.9.9"), true);
+  assert.equal(await allowRequest(binding, kv, "9.9.9.9"), true);
+  assert.equal(await allowRequest(binding, kv, "9.9.9.9"), false);
+  assert.equal(kv.m.size, 0); // KV 에 쓰지 않았다
+  assert.deepEqual(calls, ["9.9.9.9", "9.9.9.9", "9.9.9.9"]);
+  assert.equal(await allowRequest({ limit: async () => { throw new Error("x"); } }, kv, "1.1.1.1"), true);
+  // 바인딩이 없으면 예전 KV 방식으로 센다
+  assert.equal(await allowRequest(undefined, kv, "2.2.2.2", { prefix: "t", max: 1, windowSec: 60 }), true);
+  assert.equal(await allowRequest(undefined, kv, "2.2.2.2", { prefix: "t", max: 1, windowSec: 60 }), false);
 });

@@ -60,6 +60,7 @@ export async function handleAiStart(request, env, cfg, cors) {
 
   const user = await authenticate(request, cfg);
   if (user.error) return json({ error: user.error }, user.status, cors);
+  if (user.aiOff) return json({ error: "ai_disabled", hint: "관리자가 이 계정의 AI 면담을 꺼 두었습니다." }, 403, cors);
 
   // 케이스 조합은 /interview/start 와 같은 함수를 쓴다 (같은 바디 형식).
   let body = {};
@@ -149,6 +150,7 @@ export async function handleAiChat(request, env, cfg, cors) {
 
   const user = await authenticate(request, cfg);
   if (user.error) return json({ error: user.error }, user.status, cors);
+  if (user.aiOff) return json({ error: "ai_disabled", hint: "관리자가 이 계정의 AI 면담을 꺼 두었습니다." }, 403, cors);
 
   let body;
   try {
@@ -873,13 +875,20 @@ async function authenticate(request, cfg) {
   if (res.status === 401 || res.status === 403) return { error: "bad_token", status: 401 };
 
   let approved = false;
-  if (res.ok) approved = (await res.json())?.fields?.approved?.booleanValue === true;
+  // 관리자가 계정 목록에서 "AI 면담 끄기"를 한 계정(aiInterview === false). 사이트는 면담 탭을 숨기기만 하므로
+  // 여기서도 막아야 한다 — 예전에는 끈 계정도 개발자 도구로 /ai/start 를 불러 무료 한도를 쓸 수 있었다(2026-11-30 점검).
+  let aiOff = false;
+  if (res.ok) {
+    const fields = (await res.json())?.fields;
+    approved = fields?.approved?.booleanValue === true;
+    aiOff = fields?.aiInterview?.booleanValue === false;
+  }
   if (uid !== cfg.ownerUid && !approved) {
     const conf = await fetch(`${base}/config/app`, { headers });
     const required = conf.ok && (await conf.json())?.fields?.requireApproval?.booleanValue === true;
     if (required) return { error: "not_approved", status: 403 };
   }
-  return { uid };
+  return { uid, aiOff: aiOff && uid !== cfg.ownerUid };
 }
 
 function b64urlDecode(s) {

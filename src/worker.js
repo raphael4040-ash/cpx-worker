@@ -11,7 +11,7 @@
 import { handleInterviewStart } from "./interviewRoutes.js";
 import { handleAiStart, handleAiChat, handleAiHandoff, handleAiStatus, handleAiUsage, handleAiUsageHistory, handleAiUsageDay, handleAiKeys, handleAiLimits, handleAiScenarios } from "./aiRoutes.js";
 import { rollupMissing } from "./usageDaily.js";
-import { corsFor, checkRateLimit } from "./guards.js";
+import { corsFor, allowRequest } from "./guards.js";
 
 // Cloudflare 대시보드에서 환경변수(FIREBASE_PROJECT_ID)를 넣으면 그 값이 우선하고,
 // 안 넣으면 아래 기본값을 쓴다. 웹앱에 그대로 노출되는 공개 식별자라 코드에 박아둬도 안전하다.
@@ -22,7 +22,7 @@ const DEFAULT_OWNER_UID = "S4b2Zqzff2XHNznL1Wcq6RiZVGv1";
 
 // 배포된 워커가 최신인지 밖에서 확인하기 위한 버전 문자열.
 // 이 파일을 고칠 때마다 함께 올린다 — 그래야 `curl .../health` 로 붙었는지 판별된다.
-const WORKER_VERSION = "2026-11-21.1";
+const WORKER_VERSION = "2026-11-30.1";
 
 // CORS 헤더는 요청마다 guards.js 의 corsFor 가 만든다 (허용 목록에 있는 Origin 만 통과).
 
@@ -30,7 +30,8 @@ const WORKER_VERSION = "2026-11-21.1";
 // 경로라서다. 그만큼 인증 없이 열려 있어, 외부에서 스크립트로 반복 호출하면 Cloudflare 무료
 // 한도(하루 10만 요청)를 실제 학생 몫까지 갉아먹을 수 있다. env.RATE_LIMIT_KV 가 설정돼 있을
 // 때만 IP 당 창 하나에 요청 수를 센다 — KV 바인딩을 아직 안 만든 배포(로컬 dev 등)에서는
-// 그냥 통과시킨다(가용성을 우선한다). 기본값(창 10분, IP 당 20회)은 guards.js 의 checkRateLimit 에 있다.
+// 그냥 통과시킨다(가용성을 우선한다). 배포에서는 wrangler.toml [[ratelimits]] 바인딩(IP 당 1분 창, KV 안 씀)으로 세고,
+// 바인딩이 없을 때만 guards.js 의 checkRateLimit(KV, 창 10분)을 쓴다 — 아래 *_LIMIT 은 그 KV 방식의 값이다.
 
 // 키 없는 AI 면담 시작은 로그인이 필요하고 1인당 하루 횟수도 있지만, 계정을 여러 개 만들어 우회할 수 있다.
 // 그래서 IP 당으로도 센다. 학교처럼 한 IP 에 학생이 몰려도 되게 넉넉히 잡았다.
@@ -69,7 +70,7 @@ async function handle(request, env, CORS) {
     // 직접 한다(Worker→Google 경로가 구글 지역 차단에 걸려서). 별도 파일(interviewRoutes.js).
     if (url.pathname === "/interview/start") {
       const ip = request.headers.get("CF-Connecting-IP") || "";
-      const allowed = await checkRateLimit(env.RATE_LIMIT_KV, ip);
+      const allowed = await allowRequest(env.IV_LIMITER, env.RATE_LIMIT_KV, ip);
       if (!allowed) {
         return json({ error: "rate_limited", hint: "요청이 너무 잦습니다. 잠시 후 다시 시도해주세요." }, 429);
       }
@@ -84,14 +85,14 @@ async function handle(request, env, CORS) {
       if (url.pathname === "/interview/ai/status") return await handleAiStatus(env, CORS, request, cfg);
       if (url.pathname === "/interview/ai/start") {
         const ip = request.headers.get("CF-Connecting-IP") || "";
-        if (!(await checkRateLimit(env.RATE_LIMIT_KV, ip, AI_START_LIMIT))) {
+        if (!(await allowRequest(env.AI_START_LIMITER, env.RATE_LIMIT_KV, ip, AI_START_LIMIT))) {
           return json({ error: "rate_limited", hint: "요청이 너무 잦습니다. 잠시 후 다시 시도해주세요." }, 429);
         }
         return await handleAiStart(request, env, cfg, CORS);
       }
       if (url.pathname === "/interview/ai/keys") {
         const ip = request.headers.get("CF-Connecting-IP") || "";
-        if (!(await checkRateLimit(env.RATE_LIMIT_KV, ip, AI_KEYS_LIMIT))) {
+        if (!(await allowRequest(env.AI_KEYS_LIMITER, env.RATE_LIMIT_KV, ip, AI_KEYS_LIMIT))) {
           return json({ error: "rate_limited", hint: "요청이 너무 잦습니다. 잠시 후 다시 시도해주세요." }, 429);
         }
         return await handleAiKeys(request, env, cfg, CORS);
@@ -106,7 +107,9 @@ async function handle(request, env, CORS) {
     }
     return json({ error: "not_found" }, 404);
   } catch (err) {
-    return json({ error: "internal", detail: String((err && err.message) || err) }, 500);
+    // 내부 오류 문구는 로그에만 남기고 밖으로는 내보내지 않는다(2026-11-30 점검).
+    console.warn(JSON.stringify({ evt: "internal_error", path: url.pathname, detail: String((err && err.message) || err).slice(0, 300) }));
+    return json({ error: "internal" }, 500);
   }
 }
 

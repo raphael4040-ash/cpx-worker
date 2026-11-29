@@ -54,6 +54,23 @@ id = "f1d9024ee97a4598a079e63b65788845"
 
 # "키 없이 바로" 면담 — Workers AI. 운영자 계정의 하루 무료 한도(10,000 뉴런)만 쓴다.
 # 한도 관리는 aiRoutes.js 상단 주석 참고. 숫자는 문자열로 넣어도 된다.
+# IP 당 요청 제한 — KV 를 쓰지 않는 Cloudflare Rate Limiting 바인딩(창은 10초 또는 60초만 된다).
+# 예전 KV 방식(10분 창)과 비슷한 양: 면담 시작 20/10분 → 10/분, AI 면담 시작 30/10분 → 10/분, 키 보관 120/10분 → 30/분.
+[[ratelimits]]
+name = "IV_LIMITER"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }
+
+[[ratelimits]]
+name = "AI_START_LIMITER"
+namespace_id = "1002"
+simple = { limit = 10, period = 60 }
+
+[[ratelimits]]
+name = "AI_KEYS_LIMITER"
+namespace_id = "1003"
+simple = { limit = 30, period = 60 }
+
 [ai]
 binding = "AI"
 
