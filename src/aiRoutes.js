@@ -242,7 +242,7 @@ export async function handleAiChat(request, env, cfg, cors) {
   const modelOf = () => (!gemini ? env.AI_MODEL || DEFAULT_AI_MODEL : provider === "openrouter" ? openrouterModel(env) : geminiModel(env));
   let model = modelOf();
   const orDeadKey = `ai:or:dead:${day}`;
-  const orOk = async () => openrouterConfigured(env) && !(await getInt(kv, orDeadKey));
+  const orOk = async () => openrouterConfigured(env) && (await orEnabled(kv)) && !(await getInt(kv, orDeadKey));
   const gemReqKey = `ai:gem:req:${day}`;
   const gemDeadKey = `ai:gem:dead:${day}`;
   const gemOnlyOk = async () => geminiConfigured(env) && !(await getInt(kv, gemDeadKey)) && (await getInt(kv, gemReqKey)) + pendingFor(gemReqKey) < geminiLimits(env).maxRequests;
@@ -680,6 +680,10 @@ export async function handleAiUsage(request, env, cfg, cors) {
   try {
     const b = await request.clone().json();
     if (b && (b.probe || b.resetGemini)) probe = await probeGemini(env);
+    if (b && typeof b.setOpenRouter === "boolean") {
+      if (b.setOpenRouter) await kv.put(OR_ENABLED_KEY, "1");
+      else await kv.delete(OR_ENABLED_KEY);
+    }
     if (b && b.probe) {
       orProbe = await probeOpenRouter(env);
       // 충전한 뒤 확인하면 그날 402 로 닫힌 표시를 바로 푼다 (다음 날까지 기다리지 않게).
@@ -714,6 +718,7 @@ export async function handleAiUsage(request, env, cfg, cors) {
     model: openrouterModel(env),
     sessions: await getInt(kv, `ai:or:sessions:${day}`),
     closed: (await getInt(kv, `ai:or:dead:${day}`)) === 1,
+    enabled: await orEnabled(kv),
     probe: orProbe,
   };
   const capPin = await kv.get(`ai:pin:${day}`, "json"); // 오늘 Cloudflare 오류로 뉴런 한도가 고정됐다면 그 오류 원문
@@ -868,7 +873,17 @@ async function geminiHasRoom(kv, env, day) {
 
 /** OpenRouter 폴백으로 면담을 시작할 수 있는지 (키가 있고 그날 402·401 을 받지 않았을 때). 지출 상한은 충전금 자체다. */
 async function openrouterHasRoom(kv, env, day) {
-  return openrouterConfigured(env) && !(await getInt(kv, `ai:or:dead:${day}`));
+  return openrouterConfigured(env) && (await orEnabled(kv)) && !(await getInt(kv, `ai:or:dead:${day}`));
+}
+
+/** 관리자가 충전금 사용을 켰는가 (관리자 사용량 화면의 스위치, 기본은 꺼짐). 키가 있어도 꺼져 있으면 쓰지 않는다. */
+const OR_ENABLED_KEY = "ai:or:enabled";
+async function orEnabled(kv) {
+  try {
+    return (await kv.get(OR_ENABLED_KEY)) === "1";
+  } catch {
+    return false;
+  }
 }
 
 async function getInt(kv, key) {
