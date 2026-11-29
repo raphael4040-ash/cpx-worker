@@ -11,6 +11,7 @@
  * (cpx-worker) 자체가 이미 공개 GitHub 레포라 케이스 JSON은 어차피 공개돼
  * 있었다 — UI에 안 보이게 하는 것 이상의 은닉은 애초에 없었다.
  */
+import { redFlagQuestions } from "./evalAudit.js";
 import { buildCase, caseToPrompt, speakerOf } from "./sampleCase.js";
 import { buildSystemPrompt } from "./interviewPrompt.js";
 import { historyFacts } from "./historyMatch.js";
@@ -98,6 +99,8 @@ export function prepareInterview(body, { admin = false } = {}) {
     hx: historyFacts(kase, resolvedCase, fileKey),
     // 환자 답을 소리로 읽을 때 목소리 성별·나이를 맞추는 데만 쓴다 (cpx-tracker docs/voice.js).
     speaker: speakerOf(resolvedCase.person),
+    // 평가 턴 보정(evalAudit.js)이 '이 주제의 위험 신호 질문을 했는지' 볼 때 쓴다.
+    redFlagQs: redFlagQuestions(data.scenarios),
   };
 }
 

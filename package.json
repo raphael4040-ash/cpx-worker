@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "scripts": {
-    "manifest": "node scripts/build-manifest.mjs",
+    "manifest": "node scripts/build-manifest.mjs && node scripts/sync-scoring.mjs",
     "check-cards": "python tools/cards/check_all.py",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy"

@@ -25,6 +25,7 @@ import { prepareInterview, listScenarios, SAFETY_SETTINGS } from "./interviewRou
 import { normalizePut, seal, open as openStored, MAX_BODY_CHARS } from "./aiKeyStore.js";
 import { geminiConfigured, geminiModel, callGemini, isGeminiQuotaError, isGeminiDayQuota, isGeminiRegionBlocked, isGeminiServerError, probeGemini } from "./geminiBackend.js";
 import { rollupMissing, daySummary, compact, isDay } from "./usageDaily.js";
+import { auditEval } from "./evalAudit.js";
 import { openrouterConfigured, openrouterModel, callOpenRouter, isOpenRouterDead, isOpenRouterBusy, probeOpenRouter } from "./openrouterBackend.js";
 import { misconductReply, sanitizeForEval, rudeNote, evalNote, withNote, nextMisconductState } from "./misconduct.js";
 import { matchFindings, vitalsReply, findingsReply } from "./peMatch.js";
@@ -99,7 +100,7 @@ export async function handleAiStart(request, env, cfg, cors) {
   const sessionId = crypto.randomUUID();
   await kv.put(
     `ai:session:${sessionId}`,
-    JSON.stringify({ uid: user.uid, backend, prompts, topic: prepared.topic, pe: prepared.pe, openings: prepared.openings, hx: prepared.hx || null }),
+    JSON.stringify({ uid: user.uid, backend, prompts, topic: prepared.topic, redFlagQs: prepared.redFlagQs || [], pe: prepared.pe, openings: prepared.openings, hx: prepared.hx || null }),
     { expirationTtl: SESSION_TTL_SEC }
   );
   await kv.put(userKey, String(userSessions + 1), { expirationTtl: 2 * 86400 });
@@ -515,7 +516,16 @@ export async function handleAiChat(request, env, cfg, cors) {
     console.warn(JSON.stringify({ evt: "empty_response", sessionId: sessionId.slice(0, 8), phase, backend: gemini ? provider : "workers" }));
     return json({ error: "empty_response" }, 502, cors);
   }
-  return json({ reply: phase === "eval" ? reply : wrapExamGuide(reply), neurons: spent, usage }, 200, cors);
+  // 평가 턴이면 사이트와 같은 규칙으로 보정한 마크·점수를 함께 보낸다(evalAudit.js). 보정에 실패해도 채점문은 그대로 준다.
+  let audit = null;
+  if (phase === "eval") {
+    try {
+      audit = auditEval(reply, messages, { redFlagQs: session.redFlagQs });
+    } catch (err) {
+      console.warn(JSON.stringify({ evt: "eval_audit_error", sessionId: sessionId.slice(0, 8), detail: String(err).slice(0, 200) }));
+    }
+  }
+  return json({ reply: phase === "eval" ? reply : wrapExamGuide(reply), neurons: spent, usage, ...(audit ? { audit } : {}) }, 200, cors);
 }
 
 /**
