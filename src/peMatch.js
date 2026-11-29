@@ -66,7 +66,10 @@ const SYNONYMS = [
   // "자궁 수축 있는지 만져볼게요" — 이 말이 없으면 "자궁 압통"만 맞아 수축 소견이 빠졌다.
   [/수축(?!기)/, ["수축"]],
   // 진찰 동작
-  [/청진|들어\s*보|들어볼|소리/, ["청진"]],
+  // "흔들어 보겠습니다"·"만들어 볼게요" 안의 "들어 보"는 듣는 동작이 아니다 — 진탕음을 보려고 배를 흔들었는데 "복부 청진"이 나갔다(2026-11-29).
+  [/청진|(?<![흔만])들어\s*보|(?<![흔만])들어볼|소리/, ["청진"]],
+  // 배를 흔들어 출렁이는 소리(진탕음, 위출구 폐쇄). 팔 흔들림(보행) 같은 다른 "흔들"은 잡지 않는다.
+  [/(?:배|복부|윗배|명치)[^.?!]{0,12}흔들|출렁|진탕음/, ["진탕음"]],
   [/촉진|눌러|만져|눌러보/, ["촉진"]],
   [/타진|두드려|두드리/, ["타진"]],
   [/시진|살펴/, ["시진"]],
@@ -108,7 +111,7 @@ const BROAD = new Set(["복부", "목", "하지", "피부", "손", "얼굴", "�
 function conceptGroups(text) {
   const groups = SYNONYMS.filter(([re]) => re.test(text)).map(([, words]) => words);
   // 반발통도 동작이다 — "손을 뗄 때 아픈지 보겠습니다"의 "보겠"을 시진으로 읽지 않는다.
-  const acted = groups.some((g) => g.some((w) => ["청진", "촉진", "타진", "반발통"].includes(w)));
+  const acted = groups.some((g) => g.some((w) => ["청진", "촉진", "타진", "반발통", "진탕음"].includes(w)));
   if (!acted && WEAK_INSPECT.test(text) && !groups.some((g) => g.includes("시진"))) groups.push(["시진"]);
   // 누르거나 두드려 보는 동작은 "…압통" 소견을 찾는 것이다("등 두드려 볼게요" → 늑골척추각 압통).
   if (groups.some((g) => g.includes("촉진") || g.includes("타진"))) groups.push(["압통"]);
@@ -205,6 +208,8 @@ export function matchFindings(text, findings) {
   const covered = new Set([...matched].flatMap((k) => [...keyTokens(k), ...qualOf(k).split(/[\s·]+/).filter(Boolean)]));
   // 반발통은 배에서 보는 소견이다 — "배에서 손을 뗄 때 아픈지"의 "배"를 못 맞춘 부위로 치지 않는다.
   if (covered.has("반발통")) covered.add("복부");
+  // 진탕음도 배를 흔들어 듣는 소견이다 — "배를 흔들어 보겠습니다"의 "배"를 못 맞춘 부위로 치지 않는다.
+  if (covered.has("진탕음")) covered.add("복부");
   const isAction = (g) => g.every((w) => ACTIONS.has(w) || w === "압통");
   const missed = groups.filter((g) => !isAction(g) && !g.some((w) => covered.has(w)));
   if (missed.length) return null;

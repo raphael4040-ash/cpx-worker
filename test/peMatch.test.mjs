@@ -196,4 +196,11 @@ test("산전 진찰의 자궁저 높이는 새 사전에 걸리지 않는다", (
     const as = card("30-syncope").scenarios.find((s) => s.pe && s.pe.findings["심음(제2심음)"]).pe.findings;
     assert.deepEqual(keys(mf("심음 청진할게요.", as)).sort(), ["심음 청진", "심음(제2심음)"].sort());
   });
+
+  test("배를 흔드는 진찰은 진탕음이다 — '흔들어 보겠습니다'의 '들어 보'를 청진으로 읽지 않는다", () => {
+    const goo = fnd("07-vomiting", "vom-pud-goo");
+    assert.deepEqual(keys(mf("배를 양옆에서 흔들어 보겠습니다.", goo)), ["진탕음"]);
+    assert.deepEqual(keys(mf("배를 두드려 볼게요.", goo)), ["복부 타진"]);
+    assert.deepEqual(keys(mf("청진기로 배 소리 들어보겠습니다.", goo)), ["복부 청진"]);
+  });
 }
