@@ -60,7 +60,10 @@ test("날짜 세부: 기록이 지워진 날은 저장된 요약, 기록이 있�
   });
   const old = await daySummary(kv, "2026-10-01");
   assert.equal(old.summary.sessions, 1);
-  assert.equal(old.sessions.length, 0);
+  // 원본이 지워져도 요약에 넣어 둔 면담 목록이 나온다
+  assert.equal(old.sessions.length, 1);
+  assert.equal(old.sessions[0].topic, "기침");
+  assert.equal(old.summary.list, undefined);
   const today = await daySummary(kv, "2026-11-29");
   assert.equal(today.summary.neurons, 70);
   assert.equal(today.sessions.length, 1);

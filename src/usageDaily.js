@@ -2,7 +2,7 @@
  * 면담 사용량의 날짜별 요약.
  *
  * 면담 한 회의 사용량(`ai:usage:<UTC 날짜>:<세션>`)은 3일 뒤 지워진다. 추이를 보려고 하루가 끝나면
- * 그날 것을 모아 요약 하나(`ai:daily:<날짜>`)와 목록용 짧은 줄(`ai:daily:index`)만 남긴다.
+ * 그날 것을 모아 요약 하나(`ai:daily:<날짜>`, 면담 1건씩의 짧은 목록 포함)와 목록용 짧은 줄(`ai:daily:index`)을 남긴다.
  * 매일 예약 실행(wrangler.toml [triggers], worker.js scheduled)이 어제 것을 만든다 — KV 쓰기는 하루 2~4번.
  * AI 를 부르지 않으므로 면담 한도(뉴런)는 쓰지 않는다.
  *
@@ -18,10 +18,10 @@ const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 export const isDay = (d) => typeof d === "string" && DAY_RE.test(d);
 export const utcDayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 
-/** 면담 기록 목록 → 그날 요약. 계정별·주제별 합계를 함께 담는다(면담 1건씩의 기록은 담지 않는다). */
+/** 면담 기록 목록 → 그날 요약. 계정별·주제별 합계와 면담 1건씩의 짧은 목록(list)을 함께 담는다 — 원본은 3일 뒤 지워진다. */
 export function summarize(day, sessions) {
   const n = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
-  const s = { day, sessions: 0, modelTurns: 0, localTurns: 0, neurons: 0, tokensIn: 0, tokensOut: 0, gemini: 0, openrouter: 0, users: {}, topics: {} };
+  const s = { day, sessions: 0, modelTurns: 0, localTurns: 0, neurons: 0, tokensIn: 0, tokensOut: 0, gemini: 0, openrouter: 0, users: {}, topics: {}, list: [] };
   for (const u of sessions || []) {
     if (!u) continue;
     s.sessions += 1;
@@ -40,6 +40,8 @@ export function summarize(day, sessions) {
     if (u.backend === "gemini") a.gemini += 1;
     if (u.backend === "openrouter") a.openrouter += 1;
     if (u.topic) s.topics[u.topic] = (s.topics[u.topic] || 0) + 1;
+    // 화면의 면담 목록에 쓰는 칸만 남긴다(단계별 내역 byPhase 는 뺀다).
+    s.list.push({ startedAt: u.startedAt || "", uid: u.uid || "", topic: u.topic || "", backend: u.backend || "workers", neurons: n(u.neurons), tokensIn: n(u.tokensIn), tokensOut: n(u.tokensOut), modelTurns: n(u.modelTurns), localTurns: n(u.localTurns) });
   }
   return s;
 }
@@ -117,5 +119,8 @@ export async function daySummary(kv, day) {
     /* 없으면 아래에서 계산 */
   }
   if (!sum || sessions.length > (sum.sessions || 0)) sum = summarize(day, sessions);
-  return { summary: sum, sessions };
+  // 원본이 지워진 날은 요약에 넣어 둔 목록을 쓴다.
+  const list = sessions.length ? sessions : Array.isArray(sum.list) ? sum.list : [];
+  const { list: _omit, ...rest } = sum;
+  return { summary: rest, sessions: list };
 }
