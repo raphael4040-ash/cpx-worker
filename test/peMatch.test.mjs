@@ -216,4 +216,12 @@ test("산전 진찰의 자궁저 높이는 새 사전에 걸리지 않는다", (
     assert.ok(!(keys(mf("손가락으로 코 만져 보세요.", sle)) || []).includes("손가락"));
     assert.deepEqual(keys(mf("손가락 볼게요.", sle)), ["손가락"]);
   });
+
+  test("항문 진찰은 항문 주위와 직장 수지검사를 함께 — 치핵 소견이 빠지지 않게", () => {
+    const f = { "항문 주위": "치핵", "직장 수지검사": "혈액", "복부 촉진": "압통 없음" };
+    assert.deepEqual(keys(mf("항문 진찰 하겠습니다.", f)).sort(), ["직장 수지검사", "항문 주위"].sort());
+    assert.deepEqual(keys(mf("항문을 보겠습니다.", f)), ["항문 주위"]);
+    assert.deepEqual(keys(mf("직장 수지검사 하겠습니다.", f)), ["직장 수지검사"]);
+    assert.deepEqual(keys(mf("항문 진찰 하겠습니다.", { "직장 수지검사": "검은 변" })), ["직장 수지검사"]);
+  });
 }
