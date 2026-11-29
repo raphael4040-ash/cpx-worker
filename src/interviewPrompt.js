@@ -170,7 +170,9 @@ function topicChecklistBlock(resolved) {
 - 병력청취 항목(특성·동반 증상·원인 병력·위험 신호 묶음) → hpi·redflag 칸의 근거. 괄호 숫자가 큰 항목을 빠뜨렸으면 그 칸은 △ 이하.
 - 핵심 진찰 → pe1·pe2 칸. 학생이 아래 핵심 진찰 가운데 무엇을 직접 했는지로 판정한다.
 - 마무리(추정진단·검사·치료·재방문) → safety 칸. 검사 계획이 '필수'와 어긋나거나 빠졌으면 safety 는 △ 이하이고 개선점에 적는다.
-- '미흡' 항목에 해당하면 fatal 을 true 로 하고 개선점 첫 줄에 이유를 쓴다.
+- '미흡' 항목은 하나씩 대화와 대조한다. 하나라도 해당하면 fatal 을 true 로 하고 개선점 첫 줄에 이유를 쓴다.
+  개선점에 '미흡' 항목의 내용(예: 해야 했던 응급 조치·약 재개를 하지 않음)을 지적했다면 그것은 해당한 것이다 — fatal 도 true 여야 한다.
+- cpx-record 의 missedRequired 에는 학생 계획에서 빠지거나 어긋난 '필수' 검사·조치를, fatalReason 에는 해당한 '미흡' 항목을 쓴다. 없으면 빈 문자열.
 
 ${text}
 `;
@@ -340,12 +342,13 @@ ${topicChecklistBlock(resolved)}
 4. 아래 형식의 기록 블록을 메시지 맨 끝에 정확히 하나 붙인다. marks 의 값은 위 채점표와 같아야 한다:
 
 \`\`\`cpx-record
-{"topic":"${resolved.topic}","marks":{${MARK_KEYS.map((k) => `"${k}":"O|△|X|N"`).join(",")}},"fatal":false,"fatalReason":"","summary":"한 줄 총평, 따옴표·줄바꿈 없이"}
+{"topic":"${resolved.topic}","missedRequired":"","fatalReason":"","marks":{${MARK_KEYS.map((k) => `"${k}":"O|△|X|N"`).join(",")}},"fatal":false,"summary":"한 줄 총평, 따옴표·줄바꿈 없이"}
 \`\`\`
 
 marks 키: ${MARK_GUIDE}
 "O|△|X|N" 자리에는 그중 하나만 쓴다. 신체진찰을 안 했으면 II 항목은 모두 X, 핵심 수기가 1개뿐인 케이스는 pe2 를 N 으로 둔다.
-fatal 은 환자에게 즉각 위해가 될 수 있는 수행·누락이 있었을 때만 true. fatal 이 true 면 fatalReason 에 해당한 '미흡' 기준과 학생이 한 일(또는 빠뜨린 일)을 한 줄로 쓰고, false 면 빈 문자열로 둔다. 이 블록은 "평가"를 수행했을 때만 출력한다.
+fatal 은 환자에게 즉각 위해가 될 수 있는 수행·누락이 있었을 때만 true. fatalReason 에는 해당한 '미흡' 기준과 학생이 한 일(또는 빠뜨린 일)을 한 줄로 쓰고, 해당이 없으면 빈 문자열로 둔다 — fatalReason 이 비어 있지 않으면 fatal 은 true 다.
+missedRequired 는 "이 주제의 세부 기준"이 있을 때 '필수' 검사·조치 가운데 학생이 말하지 않았거나 어긋나게 말한 것을 쓴다(없으면 빈 문자열). 비어 있지 않으면 safety 는 O 가 아니다. 이 블록은 "평가"를 수행했을 때만 출력한다.
 ` : ""}
 굵은 글씨(**)는 쓰지 않는다. 환자는 성격대로 자연스러운 구어체로, 진찰 소견은 담백한 보고 톤으로 말한다.${withEval ? " 평가는 CPX 채점표처럼 구조적으로 쓴다." : ""}`;
   // 평가 단계만 쓰는 프롬프트("eval")에는 환자 연기 규칙과 진찰 서술 규칙이 필요 없다 — 평가 턴에서는 연기를 끝내고
