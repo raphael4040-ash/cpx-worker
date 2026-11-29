@@ -203,4 +203,17 @@ test("산전 진찰의 자궁저 높이는 새 사전에 걸리지 않는다", (
     assert.deepEqual(keys(mf("배를 두드려 볼게요.", goo)), ["복부 타진"]);
     assert.deepEqual(keys(mf("청진기로 배 소리 들어보겠습니다.", goo)), ["복부 청진"]);
   });
+
+  test("낱말 속 글자에 걸리지 않는다 — 젖혀·굽혀의 '혀', 동공 반사의 '반사', 손가락-코 검사의 '손가락'", () => {
+    const dv = fnd("02-1-domestic-violence", "dv-spouse-physical");
+    assert.ok(!(keys(mf("손목 젖혀 보세요.", dv)) || []).includes("구강"));
+    assert.ok(!(keys(mf("허리 굽혀 보세요.", dv)) || []).includes("구강"));
+    assert.deepEqual(keys(mf("혀를 내밀어 보세요.", dv)), ["구강"]);
+    const mg = fnd("08-weakness-sensory", "wks-mg");
+    assert.deepEqual(keys(mf("동공 반사 보겠습니다.", mg)), ["동공"]);
+    assert.deepEqual(keys(mf("무릎 반사 볼게요.", mg)), ["심부건반사"]);
+    const sle = fnd("45-skin-rash", "rash-sle");
+    assert.ok(!(keys(mf("손가락으로 코 만져 보세요.", sle)) || []).includes("손가락"));
+    assert.deepEqual(keys(mf("손가락 볼게요.", sle)), ["손가락"]);
+  });
 }
