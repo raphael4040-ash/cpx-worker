@@ -24,6 +24,7 @@ import { addCounter, pendingFor, GEM_FLUSH, cachedUsage, rememberUsage, shouldFl
 import { prepareInterview, listScenarios, SAFETY_SETTINGS } from "./interviewRoutes.js";
 import { normalizePut, seal, open as openStored, MAX_BODY_CHARS } from "./aiKeyStore.js";
 import { geminiConfigured, geminiModel, callGemini, isGeminiQuotaError, isGeminiDayQuota, isGeminiRegionBlocked, isGeminiServerError, probeGemini } from "./geminiBackend.js";
+import { rollupMissing, daySummary, compact, isDay } from "./usageDaily.js";
 import { openrouterConfigured, openrouterModel, callOpenRouter, isOpenRouterDead, isOpenRouterBusy, probeOpenRouter } from "./openrouterBackend.js";
 import { misconductReply, sanitizeForEval, rudeNote, evalNote, withNote, nextMisconductState } from "./misconduct.js";
 import { matchFindings, vitalsReply, findingsReply } from "./peMatch.js";
@@ -729,6 +730,37 @@ export async function handleAiUsage(request, env, cfg, cors) {
   const lim = readLimits(env);
   const window = { hours, cap: lim.cap, reopenAt: freeAt(vals, lim.cap, lim.reserve, now) };
   return json({ day, usedNeurons: await neuronsUsed(kv, lim.cap), neuronHold: !!(await kv.get(HOLD_KEY)), gemini: gem, openrouter, probe, geminiReset, sessions, capPin, window }, 200, cors);
+}
+
+/** 관리자 — 날짜별 사용량 목록(최신이 위). 오늘 줄은 남은 기록으로 바로 계산하고, 끝난 날 중 요약이 없는 날은 여기서 만든다. */
+export async function handleAiUsageHistory(request, env, cfg, cors) {
+  const kv = env.RATE_LIMIT_KV;
+  if (!kv) return json({ error: "ai_not_configured" }, 503, cors);
+  const user = await authenticate(request, cfg);
+  if (user.error) return json({ error: user.error }, user.status, cors);
+  if (user.uid !== cfg.ownerUid) return json({ error: "forbidden" }, 403, cors);
+  const { index } = await rollupMissing(kv);
+  const today = utcDay();
+  const { summary } = await daySummary(kv, today);
+  return json({ today, history: [compact(summary), ...index.filter((r) => r.day !== today)] }, 200, cors);
+}
+
+/** 관리자 — 한 날짜의 세부(계정별·주제별 합계, 그리고 기록이 남아 있으면 면담 1건씩). */
+export async function handleAiUsageDay(request, env, cfg, cors) {
+  const kv = env.RATE_LIMIT_KV;
+  if (!kv) return json({ error: "ai_not_configured" }, 503, cors);
+  const user = await authenticate(request, cfg);
+  if (user.error) return json({ error: user.error }, user.status, cors);
+  if (user.uid !== cfg.ownerUid) return json({ error: "forbidden" }, 403, cors);
+  let day = "";
+  try {
+    day = (await request.clone().json())?.day;
+  } catch {
+    /* 바디 없음 */
+  }
+  if (!isDay(day)) return json({ error: "bad_day" }, 400, cors);
+  const { summary, sessions } = await daySummary(kv, day);
+  return json({ day, summary, sessions }, 200, cors);
 }
 
 /** 면담 한 회의 사용량을 누적한다. 키에 날짜를 넣어 그날 것만 접두사로 나열할 수 있게 한다. */

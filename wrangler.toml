@@ -61,6 +61,10 @@ binding = "AI"
 # 한도가 찬 뒤의 Gemini 대체 경로가 그때마다 막힌다. 실행 위치를 미국 GCP 지역 근처로 고정해 본다
 # (placement hint, https://developers.cloudflare.com/workers/configuration/placement/).
 # 효과가 없거나 응답이 느려지면 이 세 줄을 지우면 원래대로 돌아간다. 확인은 관리자 /interview/ai/usage 에 {"probe":true} 로 부른 gemini 접속 확인.
+# 매일 UTC 00:15(한국 09:15) — 끝난 날의 면담 사용량 요약을 남긴다 (src/usageDaily.js, worker.js scheduled)
+[triggers]
+crons = ["15 0 * * *"]
+
 [placement]
 region = "gcp:us-east4"
 

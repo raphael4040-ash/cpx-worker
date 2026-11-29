@@ -9,7 +9,8 @@
  * 플러그인을 폐기하면서 2026-11-21 에 없앴다 (연결 코드·tokenVersion 도 함께 쓰지 않는다).
  */
 import { handleInterviewStart } from "./interviewRoutes.js";
-import { handleAiStart, handleAiChat, handleAiHandoff, handleAiStatus, handleAiUsage, handleAiKeys, handleAiLimits, handleAiScenarios } from "./aiRoutes.js";
+import { handleAiStart, handleAiChat, handleAiHandoff, handleAiStatus, handleAiUsage, handleAiUsageHistory, handleAiUsageDay, handleAiKeys, handleAiLimits, handleAiScenarios } from "./aiRoutes.js";
+import { rollupMissing } from "./usageDaily.js";
 import { corsFor, checkRateLimit } from "./guards.js";
 
 // Cloudflare 대시보드에서 환경변수(FIREBASE_PROJECT_ID)를 넣으면 그 값이 우선하고,
@@ -44,6 +45,15 @@ export default {
     const res = await handle(request, env, CORS);
     for (const [k, v] of Object.entries(CORS)) res.headers.set(k, v);
     return res;
+  },
+  // 매일 예약 실행(wrangler.toml [triggers]) — 끝난 날의 면담 사용량 요약을 남긴다(usageDaily.js). AI 는 부르지 않는다.
+  async scheduled(event, env, ctx) {
+    if (!env.RATE_LIMIT_KV) return;
+    ctx.waitUntil(
+      rollupMissing(env.RATE_LIMIT_KV, event.scheduledTime || Date.now()).catch((e) =>
+        console.warn(JSON.stringify({ evt: "usage_rollup_failed", detail: String(e && e.message ? e.message : e).slice(0, 200) }))
+      )
+    );
   },
 };
 
@@ -89,6 +99,8 @@ async function handle(request, env, CORS) {
       if (url.pathname === "/interview/ai/chat") return await handleAiChat(request, env, cfg, CORS);
       if (url.pathname === "/interview/ai/handoff") return await handleAiHandoff(request, env, cfg, CORS);
       if (url.pathname === "/interview/ai/usage") return await handleAiUsage(request, env, cfg, CORS);
+      if (url.pathname === "/interview/ai/usage/history") return await handleAiUsageHistory(request, env, cfg, CORS);
+      if (url.pathname === "/interview/ai/usage/day") return await handleAiUsageDay(request, env, cfg, CORS);
       if (url.pathname === "/interview/ai/limits") return await handleAiLimits(request, env, cfg, CORS);
       if (url.pathname === "/interview/ai/scenarios") return await handleAiScenarios(request, env, cfg, CORS);
     }
