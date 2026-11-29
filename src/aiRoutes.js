@@ -24,6 +24,7 @@ import { addCounter, pendingFor, GEM_FLUSH, cachedUsage, rememberUsage, shouldFl
 import { prepareInterview, listScenarios, SAFETY_SETTINGS } from "./interviewRoutes.js";
 import { normalizePut, seal, open as openStored, MAX_BODY_CHARS } from "./aiKeyStore.js";
 import { geminiConfigured, geminiModel, callGemini, isGeminiQuotaError, isGeminiDayQuota, isGeminiRegionBlocked, isGeminiServerError, probeGemini } from "./geminiBackend.js";
+import { openrouterConfigured, openrouterModel, callOpenRouter, isOpenRouterDead, isOpenRouterBusy } from "./openrouterBackend.js";
 import { misconductReply, sanitizeForEval, rudeNote, evalNote, withNote, nextMisconductState } from "./misconduct.js";
 import { matchFindings, vitalsReply, findingsReply } from "./peMatch.js";
 import { sanitizeMessages, neuronsFor, tokenCounts, extractReply, withTurnReminder, phaseFor, looksLikeEvaluation, withNotYetEvalNote, FEEDBACK_SYSTEM, feedbackOnlyMessages, insertFeedback, isOpeningTurn, isGreetingTurn, GREETING_REPLIES, isPeActionTurn, missingPeNarration, withPeNarratorNote, wrapExamGuide, isClosingTurn, CLOSING_REPLIES, promptPhaseFor, withTimeout, isCapacityError, parseUserLimit, validUid, MAX_USER_LIMIT } from "./aiLimits.js";
@@ -74,10 +75,10 @@ export async function handleAiStart(request, env, cfg, cors) {
   // 관리자 점검용 — 뉴런이 남아 있어도 Gemini 로 시작해 본다 (본인 토큰이 관리자일 때만, 키가 있을 때만).
   if (body?.forceGemini === true && user.uid === cfg.ownerUid && geminiConfigured(env)) backend = "gemini";
   else if (used + limits.reserve > limits.cap) {
-    if (!(await geminiHasRoom(kv, env, day))) {
-      return json({ error: "daily_budget_exhausted", resetsAt: await reopenAt(kv, env, limits) }, 429, cors);
-    }
-    backend = "gemini";
+    // Gemini 무료 한도도 없으면 운영자 OpenRouter 충전금으로 (키가 있고 그날 402 를 받지 않았을 때).
+    if (await geminiHasRoom(kv, env, day)) backend = "gemini";
+    else if (await openrouterHasRoom(kv, env, day)) backend = "openrouter";
+    else return json({ error: "daily_budget_exhausted", resetsAt: await reopenAt(kv, env, limits) }, 429, cors);
   }
   const userKey = `ai:user:${day}:${user.uid}`;
   const userSessions = await getInt(kv, userKey);
@@ -109,7 +110,7 @@ export async function handleAiStart(request, env, cfg, cors) {
     {
       sessionId,
       topic: prepared.topic,
-      model: backend === "gemini" ? geminiModel(env) : env.AI_MODEL || DEFAULT_AI_MODEL,
+      model: backend === "gemini" ? geminiModel(env) : backend === "openrouter" ? openrouterModel(env) : env.AI_MODEL || DEFAULT_AI_MODEL,
       // 채점이 끝난 뒤 카드에 케이스 이름을 보여줄 때만 쓴다. 시스템 프롬프트는 내려주지 않는다.
       remainingToday: Math.max(0, userLimit - userSessions - 1),
       speaker: prepared.speaker, // 읽어 주기 목소리 성별·나이 (환자 또는 대신 답하는 보호자)
@@ -232,27 +233,39 @@ export async function handleAiChat(request, env, cfg, cors) {
   const now = Date.now(); // 이 요청의 뉴런은 이 시각의 시간 칸에 쌓는다 (읽은 값과 쓰는 칸을 맞춘다)
   const usedStored = await currentBase(kv, now); // 지금 시간 칸의 KV 값 (kvBatch 의 쓰지 않은 몫은 따로)
   const used = await neuronsUsed(kv, limits.cap, now);
-  let gemini = session.backend === "gemini";
-  let model = gemini ? geminiModel(env) : env.AI_MODEL || DEFAULT_AI_MODEL;
+  // gemini = Workers AI 가 아닌 외부 제공자로 도는 중인가. provider 가 어느 쪽인지 ("gemini" | "openrouter").
+  let provider = session.backend === "openrouter" ? "openrouter" : "gemini";
+  let gemini = session.backend === "gemini" || session.backend === "openrouter";
+  const modelOf = () => (!gemini ? env.AI_MODEL || DEFAULT_AI_MODEL : provider === "openrouter" ? openrouterModel(env) : geminiModel(env));
+  let model = modelOf();
+  const orDeadKey = `ai:or:dead:${day}`;
+  const orOk = async () => openrouterConfigured(env) && !(await getInt(kv, orDeadKey));
   const gemReqKey = `ai:gem:req:${day}`;
   const gemDeadKey = `ai:gem:dead:${day}`;
-  const gemOk = async () => geminiConfigured(env) && !(await getInt(kv, gemDeadKey)) && (await getInt(kv, gemReqKey)) + pendingFor(gemReqKey) < geminiLimits(env).maxRequests;
+  const gemOnlyOk = async () => geminiConfigured(env) && !(await getInt(kv, gemDeadKey)) && (await getInt(kv, gemReqKey)) + pendingFor(gemReqKey) < geminiLimits(env).maxRequests;
+  // 외부 제공자 중 지금 쓸 수 있는 쪽 — Gemini(무료)를 먼저, 없으면 OpenRouter(충전금).
+  const extPick = async () => ((await gemOnlyOk()) ? "gemini" : (await orOk()) ? "openrouter" : null);
+  const gemOk = async () => !!(await extPick());
   let workersOk = used < limits.cap;
   const exhausted = async () => json({ error: "daily_budget_exhausted", resetsAt: await reopenAt(kv, env, limits) }, 429, cors);
   // 진행 중인 면담도 한쪽이 소진되면 다른 쪽으로 넘긴다 (대화 전체를 매번 보내는 구조라 이어서 할 수 있다). 둘 다 소진돼야 막힌다.
-  const switchTo = async (toGemini) => {
+  const switchTo = async (toGemini, to) => {
     gemini = toGemini;
-    model = gemini ? geminiModel(env) : env.AI_MODEL || DEFAULT_AI_MODEL;
-    session.backend = gemini ? "gemini" : "workers";
+    if (gemini) provider = to || (await extPick()) || "gemini";
+    model = modelOf();
+    session.backend = gemini ? provider : "workers";
     try {
       await kv.put(`ai:session:${sessionId}`, JSON.stringify(session), { expirationTtl: SESSION_TTL_SEC });
     } catch {
       /* 저장 실패해도 이번 요청은 그대로 진행 */
     }
   };
-  if (gemini && !(await gemOk())) {
-    if (!workersOk) return exhausted();
-    await switchTo(false);
+  const curOk = async () => (provider === "openrouter" ? orOk() : gemOnlyOk());
+  if (gemini && !(await curOk())) {
+    const other = await extPick();
+    if (other) await switchTo(true, other);
+    else if (!workersOk) return exhausted();
+    else await switchTo(false);
   } else if (!gemini && !workersOk) {
     if (!(await gemOk())) return exhausted();
     await switchTo(true);
@@ -266,7 +279,17 @@ export async function handleAiChat(request, env, cfg, cors) {
   const callTimeoutMs = Number(env.AI_CALL_TIMEOUT_MS) || (phase === "eval" ? AI_CALL_TIMEOUT_MS : TURN_CALL_TIMEOUT_MS);
   let gemCalls = 0;
   const run = (msgs, system = systemPrompt) =>
-    gemini
+    gemini && provider === "openrouter"
+      ? withTimeout(
+          callOpenRouter(env, {
+            system,
+            msgs,
+            maxTokens: phase === "eval" ? MAX_OUTPUT_TOKENS : MAX_TURN_TOKENS,
+            temperature: 0.8,
+          }),
+          callTimeoutMs
+        )
+      : gemini
       ? (gemCalls++,
         withTimeout(
           callGemini(env, {
@@ -353,12 +376,36 @@ export async function handleAiChat(request, env, cfg, cors) {
       if (msg === "ai_timeout") {
         // 가끔 호출이 응답 없이 걸린다 (약 60개 면담 중 2번). 다시 부르면 대개 바로 돌아오므로 문진·진찰 턴은 한 번 더 시도한다.
         if (pass === 0 && phase !== "eval") {
-          console.warn(JSON.stringify({ evt: "ai_timeout_retry", sessionId: sessionId.slice(0, 8), phase, backend: gemini ? "gemini" : "workers", ms: callTimeoutMs }));
+          console.warn(JSON.stringify({ evt: "ai_timeout_retry", sessionId: sessionId.slice(0, 8), phase, backend: gemini ? provider : "workers", ms: callTimeoutMs }));
           continue;
         }
-        console.warn(JSON.stringify({ evt: "ai_timeout", sessionId: sessionId.slice(0, 8), phase, backend: gemini ? "gemini" : "workers", ms: callTimeoutMs }));
+        console.warn(JSON.stringify({ evt: "ai_timeout", sessionId: sessionId.slice(0, 8), phase, backend: gemini ? provider : "workers", ms: callTimeoutMs }));
         await saveCounters();
         return json({ error: "ai_timeout" }, 504, cors);
+      }
+      // OpenRouter 충전금 부족(402)·키 문제(401·403) — 그날은 이 경로를 닫고, Workers AI 나 Gemini 에 여유가 있으면 거기서 잇는다.
+      if (gemini && provider === "openrouter" && isOpenRouterDead(msg)) {
+        console.warn(JSON.stringify({ evt: "openrouter_dead", sessionId: sessionId.slice(0, 8), phase, detail: msg.slice(0, 120) }));
+        await kv.put(orDeadKey, "1", { expirationTtl: 2 * 86400 });
+        await saveCounters();
+        if (pass < 3 && workersOk) {
+          await switchTo(false);
+          continue;
+        }
+        if (pass < 3 && (await gemOnlyOk())) {
+          await switchTo(true, "gemini");
+          continue;
+        }
+        return exhausted();
+      }
+      if (gemini && provider === "openrouter" && isOpenRouterBusy(msg)) {
+        console.warn(JSON.stringify({ evt: "openrouter_busy", sessionId: sessionId.slice(0, 8), phase, pass, detail: msg.slice(0, 120) }));
+        if (pass < 2) {
+          await new Promise((r) => setTimeout(r, 800 * (pass + 1)));
+          continue;
+        }
+        await saveCounters();
+        return json({ error: "ai_busy", detail: msg.slice(0, 120) }, 503, cors);
       }
       if (gemini && isGeminiQuotaError(msg)) {
         await saveCounters();
@@ -369,6 +416,10 @@ export async function handleAiChat(request, env, cfg, cors) {
           if (pass === 0 && workersOk) {
             await switchTo(false);
             gemCalls = 0;
+            continue;
+          }
+          if (pass === 0 && (await orOk())) {
+            await switchTo(true, "openrouter");
             continue;
           }
           return exhausted();
@@ -384,6 +435,10 @@ export async function handleAiChat(request, env, cfg, cors) {
         if (pass === 0 && workersOk) {
           await switchTo(false);
           gemCalls = 0;
+          continue;
+        }
+        if (pass === 0 && (await orOk())) {
+          await switchTo(true, "openrouter");
           continue;
         }
         return exhausted();
@@ -441,19 +496,19 @@ export async function handleAiChat(request, env, cfg, cors) {
         }
         return exhausted();
       }
-      console.error(JSON.stringify({ evt: "ai_error", sessionId: sessionId.slice(0, 8), phase, backend: gemini ? "gemini" : "workers", detail: msg.slice(0, 300) }));
+      console.error(JSON.stringify({ evt: "ai_error", sessionId: sessionId.slice(0, 8), phase, backend: gemini ? provider : "workers", detail: msg.slice(0, 300) }));
       await saveCounters();
       return json({ error: "ai_error", detail: msg.slice(0, 300) }, 502, cors);
     }
   }
   // 카운터는 몇 턴 분량씩 모아서 쓴다 (kvBatch.js — KV 무료 한도 하루 쓰기 1,000회).
-  const usage = await recordUsage(kv, sessionId, session.topic, phase, spent, false, { tin: tokIn, tout: tokOut }, gemini ? "gemini" : "workers", session.uid);
+  const usage = await recordUsage(kv, sessionId, session.topic, phase, spent, false, { tin: tokIn, tout: tokOut }, gemini ? provider : "workers", session.uid);
   // 모은 뉴런은 면담별 사용량을 쓰는 때(첫 턴·5턴마다·평가 턴)에 함께 쓴다. 평가 없이 중간에 끝난 면담의 몫이
   // 인스턴스에 남았다가 사라져, 평가 없는 점검 면담 34번이 전체 카운터에 거의 잡히지 않았다 (2026-11-22).
   if (spent && !capped) await addNeurons(kv, usedStored, spent, { force: shouldFlushUsage(usage, phase), now });
   if (gemCalls) await addCounter(kv, gemReqKey, await getInt(kv, gemReqKey), gemCalls, GEM_FLUSH);
   if (!reply) {
-    console.warn(JSON.stringify({ evt: "empty_response", sessionId: sessionId.slice(0, 8), phase, backend: gemini ? "gemini" : "workers" }));
+    console.warn(JSON.stringify({ evt: "empty_response", sessionId: sessionId.slice(0, 8), phase, backend: gemini ? provider : "workers" }));
     return json({ error: "empty_response" }, 502, cors);
   }
   return json({ reply: phase === "eval" ? reply : wrapExamGuide(reply), neurons: spent, usage }, 200, cors);
@@ -482,7 +537,8 @@ export async function handleAiHandoff(request, env, cfg, cors) {
   const workersDone = (await neuronsUsed(kv, limits.cap)) >= limits.cap;
   const gemDone =
     !geminiConfigured(env) || !!(await getInt(kv, `ai:gem:dead:${day}`)) || (await getInt(kv, `ai:gem:req:${day}`)) >= geminiLimits(env).maxRequests;
-  if (!(workersDone && gemDone)) return json({ error: "not_exhausted" }, 409, cors);
+  const orDone = !(await openrouterHasRoom(kv, env, day));
+  if (!(workersDone && gemDone && orDone)) return json({ error: "not_exhausted" }, 409, cors);
   if (!session.prompts?.all) return json({ error: "no_handoff" }, 409, cors);
   return json({ systemPrompt: session.prompts.all, topic: session.topic, safetySettings: SAFETY_SETTINGS }, 200, cors);
 }
@@ -715,7 +771,7 @@ export async function handleAiStatus(env, cors, request = null, cfg = null) {
       model: env.AI_MODEL || DEFAULT_AI_MODEL,
       usedNeurons: used,
       capNeurons: limits.cap,
-      canStart: used + limits.reserve <= limits.cap || (await geminiHasRoom(kv, env, utcDay())),
+      canStart: used + limits.reserve <= limits.cap || (await geminiHasRoom(kv, env, utcDay())) || (await openrouterHasRoom(kv, env, utcDay())),
       perUserDaily: limits.perUser,
       mine,
       resetsAt: used + limits.reserve <= limits.cap ? nextResetIso() : await reopenAt(kv, env, limits),
@@ -792,6 +848,11 @@ async function geminiHasRoom(kv, env, day) {
   if (await getInt(kv, `ai:gem:dead:${day}`)) return false;
   const [sessions, reqs] = await Promise.all([getInt(kv, `ai:gem:sessions:${day}`), getInt(kv, `ai:gem:req:${day}`)]);
   return sessions < lim.maxSessions && reqs + pendingFor(`ai:gem:req:${day}`) + 25 <= lim.maxRequests; // 면담 한 회 약 25~30회 호출
+}
+
+/** OpenRouter 폴백으로 면담을 시작할 수 있는지 (키가 있고 그날 402·401 을 받지 않았을 때). 지출 상한은 충전금 자체다. */
+async function openrouterHasRoom(kv, env, day) {
+  return openrouterConfigured(env) && !(await getInt(kv, `ai:or:dead:${day}`));
 }
 
 async function getInt(kv, key) {

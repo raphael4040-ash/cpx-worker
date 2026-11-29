@@ -27,6 +27,7 @@ AI_SESSION_RESERVE = "500"        # 남은 양이 이보다 적으면 새 면담
 # ALLOWED_ORIGINS = "https://cpx-practice.github.io,https://raphael4040-ash.github.io"  # 브라우저에서 이 워커를 부를 수 있는 사이트 (쉼표 구분, src/guards.js)
 # GEMINI_DAILY_SESSIONS = "1000"  # Gemini 폴백으로 시작할 수 있는 하루 면담 수 상한 (기본은 사실상 무제한 — 실제 한도는 구글의 429 로 알아낸다, src/aiRoutes.js)
 # GEMINI_DAILY_REQUESTS = "100000" # 하루 Gemini 호출 수 상한 (위와 같음. 줄이고 싶을 때만 푼다)
+# OPENROUTER_MODEL = "google/gemma-4-26b-a4b-it"  # 세 번째 폴백(운영자 OpenRouter 충전금). 키는 시크릿 OPENROUTER_API_KEY — 없으면 꺼져 있다 (src/openrouterBackend.js)
 # AI_CALL_TIMEOUT_MS = "40000"    # Workers AI 호출 한 번의 대기 상한 (넘으면 504 ai_timeout, src/aiRoutes.js)
 
 # 예전엔 여기 [[kv_namespaces]] 로 면담 세션을 저장했다. Cloudflare Worker 에서
