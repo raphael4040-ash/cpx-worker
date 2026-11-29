@@ -39,3 +39,10 @@ test("간추린 채점표에 채점자용 안내문·체크박스·내부 파일
     assert.ok(t.length < 2500, `${k} ${t.length}`);
   }
 });
+
+test("평가 기록 블록에 미흡 사유(fatalReason) 칸이 있다", () => {
+  const r = caseToPrompt(buildCase("37-dyslipidemia", read("37-dyslipidemia.json"), read("personas.json")));
+  const ev = buildSystemPrompt(r, { phase: "eval" });
+  assert.match(ev, /"fatalReason":""/);
+  assert.match(ev, /스타틴 중단을 그대로 두고/);
+});
