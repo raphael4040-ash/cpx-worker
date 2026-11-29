@@ -59,6 +59,38 @@ export async function callOpenRouter(env, { system, msgs, maxTokens, temperature
   return fromOpenRouterResponse(data);
 }
 
+/**
+ * 키가 맞는지와 남은 충전금을 확인한다 (토큰을 쓰지 않는다). 관리자 사용량 화면용.
+ * /credits 는 계정 전체 충전·사용액, /key 는 이 키의 사용액·한도를 준다.
+ */
+export async function probeOpenRouter(env, fetchFn = fetch) {
+  if (!openrouterConfigured(env)) return { configured: false };
+  const headers = { Authorization: `Bearer ${env.OPENROUTER_API_KEY}` };
+  const out = { configured: true, model: openrouterModel(env) };
+  try {
+    const res = await fetchFn("https://openrouter.ai/api/v1/credits", { headers });
+    out.ok = res.ok;
+    out.status = res.status;
+    if (res.ok) {
+      const d = (await res.json())?.data || {};
+      out.credits = Number(d.total_credits) || 0;
+      out.used = Number(d.total_usage) || 0;
+      out.remaining = Math.round((out.credits - out.used) * 10000) / 10000;
+    } else {
+      try {
+        out.detail = String((await res.json())?.error?.message || "").slice(0, 200);
+      } catch {
+        /* 무시 */
+      }
+    }
+  } catch (err) {
+    out.ok = false;
+    out.status = 0;
+    out.detail = String((err && err.message) || err).slice(0, 200);
+  }
+  return out;
+}
+
 /** 충전금 부족(402) — 그날은 이 경로를 닫는다. 키가 틀렸거나(401) 막혔을 때(403)도 같이 닫는다. */
 export function isOpenRouterDead(msg) {
   return /^openrouter_40[123]\b/.test(String(msg));

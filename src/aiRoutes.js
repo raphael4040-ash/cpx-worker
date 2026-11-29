@@ -24,7 +24,7 @@ import { addCounter, pendingFor, GEM_FLUSH, cachedUsage, rememberUsage, shouldFl
 import { prepareInterview, listScenarios, SAFETY_SETTINGS } from "./interviewRoutes.js";
 import { normalizePut, seal, open as openStored, MAX_BODY_CHARS } from "./aiKeyStore.js";
 import { geminiConfigured, geminiModel, callGemini, isGeminiQuotaError, isGeminiDayQuota, isGeminiRegionBlocked, isGeminiServerError, probeGemini } from "./geminiBackend.js";
-import { openrouterConfigured, openrouterModel, callOpenRouter, isOpenRouterDead, isOpenRouterBusy } from "./openrouterBackend.js";
+import { openrouterConfigured, openrouterModel, callOpenRouter, isOpenRouterDead, isOpenRouterBusy, probeOpenRouter } from "./openrouterBackend.js";
 import { misconductReply, sanitizeForEval, rudeNote, evalNote, withNote, nextMisconductState } from "./misconduct.js";
 import { matchFindings, vitalsReply, findingsReply } from "./peMatch.js";
 import { sanitizeMessages, neuronsFor, tokenCounts, extractReply, withTurnReminder, phaseFor, looksLikeEvaluation, withNotYetEvalNote, FEEDBACK_SYSTEM, feedbackOnlyMessages, insertFeedback, isOpeningTurn, isGreetingTurn, GREETING_REPLIES, isPeActionTurn, missingPeNarration, withPeNarratorNote, wrapExamGuide, isClosingTurn, CLOSING_REPLIES, promptPhaseFor, withTimeout, isCapacityError, parseUserLimit, validUid, MAX_USER_LIMIT } from "./aiLimits.js";
@@ -102,6 +102,9 @@ export async function handleAiStart(request, env, cfg, cors) {
     { expirationTtl: SESSION_TTL_SEC }
   );
   await kv.put(userKey, String(userSessions + 1), { expirationTtl: 2 * 86400 });
+  if (backend === "openrouter") {
+    await kv.put(`ai:or:sessions:${day}`, String((await getInt(kv, `ai:or:sessions:${day}`)) + 1), { expirationTtl: 2 * 86400 });
+  }
   if (backend === "gemini") {
     await kv.put(`ai:gem:sessions:${day}`, String((await getInt(kv, `ai:gem:sessions:${day}`)) + 1), { expirationTtl: 2 * 86400 });
   }
@@ -672,10 +675,16 @@ export async function handleAiUsage(request, env, cfg, cors) {
   if (user.uid !== cfg.ownerUid) return json({ error: "forbidden" }, 403, cors);
   const day = utcDay();
   let probe;
+  let orProbe;
   let geminiReset = false;
   try {
     const b = await request.clone().json();
     if (b && (b.probe || b.resetGemini)) probe = await probeGemini(env);
+    if (b && b.probe) {
+      orProbe = await probeOpenRouter(env);
+      // 충전한 뒤 확인하면 그날 402 로 닫힌 표시를 바로 푼다 (다음 날까지 기다리지 않게).
+      if (orProbe.ok && orProbe.remaining > 0.01 && (await getInt(kv, `ai:or:dead:${day}`))) await kv.delete(`ai:or:dead:${day}`);
+    }
     // 관리자 점검용 — Gemini 가 지금 닿는 것이 확인되면 오늘의 "죽음 표시"(지역 차단·하루 한도로 켜진 것)를 푼다.
     // 접속 확인이 실패한 상태에서는 풀지 않는다.
     if (b && b.resetGemini && probe && probe.ok) {
@@ -700,6 +709,13 @@ export async function handleAiUsage(request, env, cfg, cors) {
     exhausted: (await getInt(kv, `ai:gem:dead:${day}`)) === 1,
     ...geminiLimits(env),
   };
+  const openrouter = {
+    configured: openrouterConfigured(env),
+    model: openrouterModel(env),
+    sessions: await getInt(kv, `ai:or:sessions:${day}`),
+    closed: (await getInt(kv, `ai:or:dead:${day}`)) === 1,
+    probe: orProbe,
+  };
   const capPin = await kv.get(`ai:pin:${day}`, "json"); // 오늘 Cloudflare 오류로 뉴런 한도가 고정됐다면 그 오류 원문
   // 최근 24시간 창의 시간대별 사용량(UTC 시각 → 뉴런)과 새 면담이 다시 열리는 때 — 관리자 화면의 막대 그래프용.
   const now = Date.now();
@@ -707,7 +723,7 @@ export async function handleAiUsage(request, env, cfg, cors) {
   const hours = windowKeys(now).map((k, i) => ({ hour: k.slice(-13), neurons: vals[i] }));
   const lim = readLimits(env);
   const window = { hours, cap: lim.cap, reopenAt: freeAt(vals, lim.cap, lim.reserve, now) };
-  return json({ day, usedNeurons: await neuronsUsed(kv, lim.cap), neuronHold: !!(await kv.get(HOLD_KEY)), gemini: gem, probe, geminiReset, sessions, capPin, window }, 200, cors);
+  return json({ day, usedNeurons: await neuronsUsed(kv, lim.cap), neuronHold: !!(await kv.get(HOLD_KEY)), gemini: gem, openrouter, probe, geminiReset, sessions, capPin, window }, 200, cors);
 }
 
 /** 면담 한 회의 사용량을 누적한다. 키에 날짜를 넣어 그날 것만 접두사로 나열할 수 있게 한다. */
