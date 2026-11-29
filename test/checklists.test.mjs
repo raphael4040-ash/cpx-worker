@@ -27,6 +27,11 @@ test("주제 기준은 평가 프롬프트에만 들어간다", () => {
   for (const ph of ["history", "pe"]) assert.doesNotMatch(buildSystemPrompt(r, { phase: ph }), /이 주제의 세부 기준/, ph);
 });
 
+test("Safety Netting 판정에 주제 기준의 필수 검사(④)를 보라는 규칙이 있다", () => {
+  const r = caseToPrompt(buildCase("01-chest-pain", read("01-chest-pain.json"), read("personas.json")));
+  assert.match(buildSystemPrompt(r, { phase: "eval" }), /④ 검사 계획/);
+});
+
 test("간추린 채점표에 채점자용 안내문·체크박스·내부 파일 이름이 남지 않는다", () => {
   for (const [k, t] of Object.entries(TOPIC_CHECKLISTS)) {
     assert.doesNotMatch(t, /- \[ \]|SKILL\.md|checklist\.md/, k);
