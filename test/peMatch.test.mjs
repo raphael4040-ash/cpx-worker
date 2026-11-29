@@ -224,4 +224,14 @@ test("산전 진찰의 자궁저 높이는 새 사전에 걸리지 않는다", (
     assert.deepEqual(keys(mf("직장 수지검사 하겠습니다.", f)), ["직장 수지검사"]);
     assert.deepEqual(keys(mf("항문 진찰 하겠습니다.", { "직장 수지검사": "검은 변" })), ["직장 수지검사"]);
   });
+
+  test("소견 이름을 그대로 말하면 이름 속 낱말(하지·목·항문)을 못 맞춘 부위로 세지 않는다", () => {
+    assert.deepEqual(keys(mf("하지직거상검사 하겠습니다.", fnd("16-back-pain", "back-strain"))), ["하지직거상검사"]);
+    const st = fnd("08-weakness-sensory", "wks-stroke");
+    assert.deepEqual(keys(mf("목동맥 청진하겠습니다.", st)), ["목동맥 청진"]);
+    assert.deepEqual(keys(mf("목동맥 청진하고 목 경직도 볼게요.", st)).sort(), ["목 경직", "목동맥 청진"].sort());
+    assert.deepEqual(keys(mf("촉각진탕음 확인하겠습니다.", fnd("01-chest-pain", "chest-ptx"))), ["촉각진탕음"]);
+    assert.deepEqual(keys(mf("청력 검사 하겠습니다.", fnd("31-dizziness", "diz-bppv"))), ["청력(속삭임 검사)"]);
+    assert.equal(mf("손가락으로 코 만져 보세요.", fnd("45-skin-rash", "rash-sle")), null);
+  });
 }

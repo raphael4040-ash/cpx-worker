@@ -29,7 +29,8 @@ const SYNONYMS = [
   [/동공/, ["동공"]],
   // "젖혀 보세요"·"굽혀 보세요" 안의 "혀"는 혀가 아니다 — 손목·허리 진찰에 구강 소견이 나갔다(2026-11-29).
   [/입\s*안|입안|구강|(?<![가-힣])혀/, ["구강"]],
-  [/편도|목\s*안|인두|목구멍/, ["인두", "인후"]],
+  [/편도|목\s*안|인두|목구멍/, ["인두", "인후", "편도"]],
+  [/청력|속삭임/, ["청력"]],
   [/림프절|멍울/, ["림프절"]],
   [/겨드랑이|액와/, ["액와", "겨드랑이"]],
   [/사타구니|서혜/, ["서혜부"]],
@@ -232,7 +233,16 @@ export function matchFindings(text, findings) {
   // 진탕음도 배를 흔들어 듣는 소견이다 — "배를 흔들어 보겠습니다"의 "배"를 못 맞춘 부위로 치지 않는다.
   if (covered.has("진탕음")) covered.add("복부");
   const isAction = (g) => g.every((w) => ACTIONS.has(w) || w === "압통");
-  const missed = groups.filter((g) => !isAction(g) && !g.some((w) => covered.has(w)));
+  // 소견 이름을 그대로 말한 부분은 이미 답한 것이다 — 그 안의 낱말("하지직거상검사"의 하지, "목동맥 청진"의 목,
+  // "항문직장진찰"의 항문)을 따로 못 맞춘 부위로 세면 이름을 정확히 말했는데도 모델로 넘어갔다.
+  // 단, 그 낱말이 이름 안에 실제로 들어 있고 이름 밖에서는 다시 나오지 않을 때만이다 — "손가락으로 코 만져"의
+  // 손가락코(소뇌)는 "손가락" 칸 이름에 없으니 그대로 못 맞춘 부위다.
+  const names = [...matched].filter((k) => direct.includes(k)).map(baseOf).sort((a, b) => b.length - a.length);
+  let rest = text;
+  for (const n of names) rest = rest.split(n).join(" ");
+  const inRest = new Set(conceptGroups(rest).map((g) => g.join()));
+  const inName = (g) => !inRest.has(g.join()) && g.some((w) => names.some((n) => n.includes(w)));
+  const missed = groups.filter((g) => !isAction(g) && !g.some((w) => covered.has(w)) && !inName(g));
   if (missed.length) return null;
   return [...matched].map((key) => ({ key, text: findings[key] }));
 }
