@@ -496,7 +496,7 @@
     },
     {
       "id": "bru-hemophilia",
-      "dx": "경증 혈우병 A (선천성 응고인자 결핍)",
+      "dx": "경증~중등도 혈우병 A (선천성 응고인자 결핍)",
       "constraints": {
         "ageRange": [
           18,

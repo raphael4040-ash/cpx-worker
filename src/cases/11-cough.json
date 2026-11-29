@@ -134,9 +134,9 @@
       },
       "variations": {
         "onsetWeeks": [
+          1,
           2,
-          3,
-          4
+          3
         ],
         "severity": [
           2,
