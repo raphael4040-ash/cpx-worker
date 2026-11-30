@@ -1,7 +1,7 @@
 // CORS 허용 목록과 IP 레이트리밋 테스트.  cd cpx-worker && node --test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allowedOrigins, corsFor, checkRateLimit, allowRequest } from "../src/guards.js";
+import { allowedOrigins, corsFor, checkRateLimit, allowRequest, memAllow, _memReset } from "../src/guards.js";
 
 const req = (origin) => new Request("https://w.test/x", { headers: origin ? { Origin: origin } : {} });
 
@@ -71,17 +71,23 @@ test("레이트리밋: KV 가 실패해도 정상 사용자는 막지 않는다"
   assert.equal(await checkRateLimit(putFails, "1.1.1.1"), true);
 });
 
-test("요청 제한 바인딩: 있으면 KV 를 쓰지 않고 바인딩 판정을 따르며, 실패하면 통과시킨다", async () => {
-  const kv = fakeKv();
-  const calls = [];
-  const binding = { limit: async ({ key }) => (calls.push(key), { success: calls.length <= 2 }) };
-  assert.equal(await allowRequest(binding, kv, "9.9.9.9"), true);
-  assert.equal(await allowRequest(binding, kv, "9.9.9.9"), true);
-  assert.equal(await allowRequest(binding, kv, "9.9.9.9"), false);
-  assert.equal(kv.m.size, 0); // KV 에 쓰지 않았다
-  assert.deepEqual(calls, ["9.9.9.9", "9.9.9.9", "9.9.9.9"]);
-  assert.equal(await allowRequest({ limit: async () => { throw new Error("x"); } }, kv, "1.1.1.1"), true);
-  // 바인딩이 없으면 예전 KV 방식으로 센다
-  assert.equal(await allowRequest(undefined, kv, "2.2.2.2", { prefix: "t", max: 1, windowSec: 60 }), true);
-  assert.equal(await allowRequest(undefined, kv, "2.2.2.2", { prefix: "t", max: 1, windowSec: 60 }), false);
+test("요청 제한: 바인딩이 막으면 막고, 통과해도 메모리 카운터가 따로 센다 — KV 는 쓰지 않는다", async () => {
+  _memReset();
+  const opt = { prefix: "t1", max: 3, windowSec: 60 };
+  const allow = { limit: async () => ({ success: true }) };
+  for (let i = 0; i < 3; i++) assert.equal(await allowRequest(allow, "9.9.9.9", opt), true);
+  assert.equal(await allowRequest(allow, "9.9.9.9", opt), false); // 바인딩은 통과시켰지만 메모리 카운터가 막는다
+  assert.equal(await allowRequest(allow, "8.8.8.8", opt), true); // 다른 IP
+  assert.equal(await allowRequest({ limit: async () => ({ success: false }) }, "7.7.7.7", opt), false);
+  assert.equal(await allowRequest({ limit: async () => { throw new Error("x"); } }, "6.6.6.6", opt), true);
+  assert.equal(await allowRequest(undefined, "5.5.5.5", opt), true);
+  assert.equal(await allowRequest(allow, "", opt), true);
+});
+
+test("메모리 카운터: 창이 끝나면 다시 센다", () => {
+  _memReset();
+  const opt = { prefix: "t2", max: 1, windowSec: 10 };
+  assert.equal(memAllow("1.1.1.1", opt, 0), true);
+  assert.equal(memAllow("1.1.1.1", opt, 5000), false);
+  assert.equal(memAllow("1.1.1.1", opt, 10001), true);
 });

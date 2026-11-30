@@ -603,6 +603,14 @@ export async function handleAiKeys(request, env, cfg, cors) {
   if (body?.action === "put") {
     const data = normalizePut(body);
     if (!data) return json({ error: "bad_keys" }, 400, cors);
+    // 저장된 내용과 같으면 다시 쓰지 않는다 — KV 쓰기(하루 1,000회)를 아낀다. 읽기는 넉넉하다.
+    try {
+      const prev = await openStored(await kv.get(key), env.KEY_ENCRYPTION_SECRET, user.uid);
+      const same = (o) => JSON.stringify([o?.aiKeys || {}, o?.aiModels || {}, o?.aiProvider || "free"]);
+      if (prev && same(prev) === same(data)) return json({ ok: true, unchanged: true }, 200, cors);
+    } catch {
+      /* 못 읽으면 새로 쓴다 */
+    }
     await kv.put(key, await seal({ ...data, updatedAt: new Date().toISOString() }, env.KEY_ENCRYPTION_SECRET, user.uid));
     return json({ ok: true }, 200, cors);
   }
