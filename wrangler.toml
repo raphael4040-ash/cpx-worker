@@ -52,8 +52,13 @@ AI_SESSION_RESERVE = "500"        # 남은 양이 이보다 적으면 새 면담
 binding = "RATE_LIMIT_KV"
 id = "f1d9024ee97a4598a079e63b65788845"
 
-# "키 없이 바로" 면담 — Workers AI. 운영자 계정의 하루 무료 한도(10,000 뉴런)만 쓴다.
-# 한도 관리는 aiRoutes.js 상단 주석 참고. 숫자는 문자열로 넣어도 된다.
+# 면담 세션·카운터·사용량 저장소(src/d1kv.js). 무료 D1 은 하루 쓰기 10만 행 — KV(1,000회)의 한도로 면담이 막히던 것을 푼다.
+# 바인딩이 없으면 워커는 예전처럼 위 KV 를 쓴다. 2026-11-30 생성(위치 ENAM — 워커 placement us-east4 와 가깝게).
+[[d1_databases]]
+binding = "DB"
+database_name = "cpx-store"
+database_id = "c194dde2-e1d9-48f8-bf7a-b86d62c96e86"
+
 # IP 당 요청 제한 — KV 를 쓰지 않는 Cloudflare Rate Limiting 바인딩(창은 10초 또는 60초만 된다).
 # 예전 KV 방식(10분 창)과 비슷한 양: 면담 시작 20/10분 → 10/분, AI 면담 시작 30/10분 → 10/분, 키 보관 120/10분 → 30/분.
 [[ratelimits]]
@@ -71,6 +76,8 @@ name = "AI_KEYS_LIMITER"
 namespace_id = "1003"
 simple = { limit = 30, period = 60 }
 
+# "키 없이 바로" 면담 — Workers AI. 운영자 계정의 하루 무료 한도(10,000 뉴런)만 쓴다.
+# 한도 관리는 aiRoutes.js 상단 주석 참고. 숫자는 문자열로 넣어도 된다.
 [ai]
 binding = "AI"
 
