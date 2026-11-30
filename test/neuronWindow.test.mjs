@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { windowKeys, hourKey, corrected, freeAt, neuronsUsed, addNeurons, currentBase, HOLD_KEY, WINDOW_HOURS, _resetWindow } from "../src/neuronWindow.js";
+import { windowKeys, hourKey, corrected, freeAt, neuronsUsed, addNeurons, HOLD_KEY, WINDOW_HOURS, _resetWindow } from "../src/neuronWindow.js";
 import { _resetBatch } from "../src/kvBatch.js";
+import { D1KV } from "../src/d1kv.js";
+import { fakeD1 } from "./_fakeD1.mjs";
 
 const fakeKv = (init = {}) => {
   const m = new Map(Object.entries(init));
@@ -31,26 +33,14 @@ test("4006 으로 멈춘 동안은 상한으로 본다", async () => {
   assert.equal(await neuronsUsed(fakeKv({ [HOLD_KEY]: "1" }), 9000, T), 9000);
 });
 
-test("쌓을 때 보정 계수를 곱하고 지금 시간 칸에 쓴다", async () => {
+test("쌓을 때 보정 계수를 곱해 지금 시간 칸에 바로 더한다", async () => {
   _resetWindow(); _resetBatch();
-  const kv = fakeKv({ [hourKey(T)]: "100" });
+  const s = new D1KV(fakeD1());
+  await s.put(hourKey(Date.now()), "100");
   assert.equal(corrected(400), 500);
-  await addNeurons(kv, await currentBase(kv, T), 400, { force: true, now: T });
-  assert.equal(kv.m.get(hourKey(T)), "600");
-  await addNeurons(kv, 600, 20, { now: T }); // 모아 두기 — KV 는 그대로, 판단에는 들어간다
-  assert.equal(kv.m.get(hourKey(T)), "600");
-  assert.equal(await neuronsUsed(kv, 9000, T), 625);
-});
-
-test("시간이 바뀌면 지난 칸에 모아 둔 몫도 쓴다", async () => {
-  _resetWindow(); _resetBatch();
-  const kv = fakeKv();
-  const h0 = Date.parse("2026-11-24T05:59:00Z");
-  const h1 = Date.parse("2026-11-24T06:01:00Z");
-  await addNeurons(kv, 0, 40, { now: h0 }); // 50 — 모아 두기만
-  assert.equal(kv.m.get(hourKey(h0)), undefined);
-  await addNeurons(kv, 0, 40, { now: h1 }); // 다음 시간 첫 요청 — 지난 칸 50 을 쓴다
-  assert.equal(kv.m.get(hourKey(h0)), "50");
-  assert.equal(kv.m.get(hourKey(h1)), undefined);
-  assert.equal(await neuronsUsed(kv, 9000, h1), 100);
+  await addNeurons(s, 400);
+  assert.equal(await s.get(hourKey(Date.now())), "600");
+  await addNeurons(s, 20);
+  assert.equal(await s.get(hourKey(Date.now())), "625");
+  assert.equal(await neuronsUsed(s, 9000), 625);
 });

@@ -30,30 +30,12 @@ AI_SESSION_RESERVE = "500"        # 남은 양이 이보다 적으면 새 면담
 # OPENROUTER_MODEL = "google/gemma-4-26b-a4b-it"  # 세 번째 폴백(운영자 OpenRouter 충전금). 키는 시크릿 OPENROUTER_API_KEY — 없으면 꺼져 있다 (src/openrouterBackend.js)
 # AI_CALL_TIMEOUT_MS = "40000"    # Workers AI 호출 한 번의 대기 상한 (넘으면 504 ai_timeout, src/aiRoutes.js)
 
-# 예전엔 여기 [[kv_namespaces]] 로 면담 세션을 저장했다. Cloudflare Worker 에서
-# generativelanguage.googleapis.com 으로 나가는 요청이 구글 쪽 지역 차단
-# ("User location is not supported")에 걸려서, Gemini 호출을 브라우저가 직접
-# 하는 구조로 바꿨다 — 이제 이 Worker 는 면담 세션을 들고 있지 않는다.
-#
-# 아래 KV 는 그것과 다른 용도다 — /interview/start 는 로그인이 필요 없어 인증으로
-# 막을 수 없으므로, IP 당 요청 수를 세는 레이트리밋 용도로만 쓴다(src/guards.js 의
-# checkRateLimit 참고). 바인딩을 안 채우면 레이트리밋 없이 그냥 통과한다(가용성 우선).
-#
-# 네임스페이스 만들기: `npx wrangler kv namespace create RATE_LIMIT_KV` 로 만들거나
-# Cloudflare 대시보드 > Workers & Pages > KV 에서 만든 뒤, 나온 id 를 채우고 주석을 풀 것.
-# deploy_multi.py 와 wrangler 둘 다 이 섹션을 그대로 읽어 바인딩으로 올린다.
-# 주석 처리된 채로 두면(기본값) checkRateLimit 이 env.RATE_LIMIT_KV 를 못 받아 레이트리밋
-# 없이 그냥 통과한다 — 존재하지 않는 id 로 배포를 깨뜨리지 않기 위한 안전한 기본값이다.
-#
-# 2026-10-02: 예전 면담 세션용으로 만들어두고 비어 있던 "interview-sessions" 네임스페이스를
-# 이 바인딩으로 살렸다. 레이트리밋 외에 "키 없이" 면담(aiRoutes.js)의 하루 뉴런 사용량·
-# 1인당 면담 수·세션(시스템 프롬프트)도 여기 저장한다 — 키는 전부 "ai:" 접두사.
-[[kv_namespaces]]
-binding = "RATE_LIMIT_KV"
-id = "f1d9024ee97a4598a079e63b65788845"
+# 예전에는 여기 [[kv_namespaces]] RATE_LIMIT_KV(id f1d9024ee97a4598a079e63b65788845)를 연결해 IP 요청 수·면담 세션·
+# 카운터를 두었다. 무료 KV 쓰기 한도(하루 1,000회)로 면담이 멈춘 일(2026-11-21)이 있어 2026-11-30 아래 D1 으로 옮기고
+# 연결을 걷어 냈다. KV 네임스페이스 자체는 Cloudflare 에 남아 있다(지우지 않았다).
 
 # 면담 세션·카운터·사용량 저장소(src/d1kv.js). 무료 D1 은 하루 쓰기 10만 행 — KV(1,000회)의 한도로 면담이 막히던 것을 푼다.
-# 바인딩이 없으면 워커는 예전처럼 위 KV 를 쓴다. 2026-11-30 생성(위치 ENAM — 워커 placement us-east4 와 가깝게).
+# 바인딩이 없으면 키 없는 면담이 꺼진다(ai_not_configured). 2026-11-30 생성(위치 ENAM — 워커 placement us-east4 와 가깝게).
 [[d1_databases]]
 binding = "DB"
 database_name = "cpx-store"

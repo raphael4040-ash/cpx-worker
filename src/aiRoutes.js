@@ -19,11 +19,11 @@
  * Cloudflare 가 알아서 에러를 내므로 과금은 생기지 않는다(그때도 아래에서 같은 안내로 바꿔 보여준다).
  */
 import { historyReply } from "./historyMatch.js";
-import { neuronsUsed, addNeurons, currentBase, windowValues, windowKeys, freeAt, HOLD_KEY } from "./neuronWindow.js";
-import { addCounter, pendingFor, GEM_FLUSH, cachedUsage, rememberUsage, shouldFlushUsage } from "./kvBatch.js";
+import { neuronsUsed, addNeurons, windowValues, windowKeys, freeAt, HOLD_KEY } from "./neuronWindow.js";
+import { addCounter, cachedUsage, rememberUsage, shouldFlushUsage } from "./kvBatch.js";
 import { prepareInterview, listScenarios, SAFETY_SETTINGS } from "./interviewRoutes.js";
 import { normalizePut, seal, open as openStored, MAX_BODY_CHARS } from "./aiKeyStore.js";
-import { storeFor, migrateFromKV } from "./d1kv.js";
+import { storeFor } from "./d1kv.js";
 import { geminiConfigured, geminiModel, callGemini, isGeminiQuotaError, isGeminiDayQuota, isGeminiRegionBlocked, isGeminiServerError, probeGemini } from "./geminiBackend.js";
 import { rollupMissing, daySummary, compact, isDay } from "./usageDaily.js";
 import { auditEval } from "./evalAudit.js";
@@ -105,13 +105,9 @@ export async function handleAiStart(request, env, cfg, cors) {
     JSON.stringify({ uid: user.uid, backend, prompts, topic: prepared.topic, redFlagQs: prepared.redFlagQs || [], pe: prepared.pe, openings: prepared.openings, hx: prepared.hx || null }),
     { expirationTtl: SESSION_TTL_SEC }
   );
-  await kv.put(userKey, String(userSessions + 1), { expirationTtl: 2 * 86400 });
-  if (backend === "openrouter") {
-    await kv.put(`ai:or:sessions:${day}`, String((await getInt(kv, `ai:or:sessions:${day}`)) + 1), { expirationTtl: 2 * 86400 });
-  }
-  if (backend === "gemini") {
-    await kv.put(`ai:gem:sessions:${day}`, String((await getInt(kv, `ai:gem:sessions:${day}`)) + 1), { expirationTtl: 2 * 86400 });
-  }
+  await addCounter(kv, userKey, 1);
+  if (backend === "openrouter") await addCounter(kv, `ai:or:sessions:${day}`, 1);
+  if (backend === "gemini") await addCounter(kv, `ai:gem:sessions:${day}`, 1);
 
   return json(
     {
@@ -239,7 +235,6 @@ export async function handleAiChat(request, env, cfg, cors) {
   const limits = readLimits(env);
   const day = utcDay();
   const now = Date.now(); // 이 요청의 뉴런은 이 시각의 시간 칸에 쌓는다 (읽은 값과 쓰는 칸을 맞춘다)
-  const usedStored = await currentBase(kv, now); // 지금 시간 칸의 KV 값 (kvBatch 의 쓰지 않은 몫은 따로)
   const used = await neuronsUsed(kv, limits.cap, now);
   // gemini = Workers AI 가 아닌 외부 제공자로 도는 중인가. provider 가 어느 쪽인지 ("gemini" | "openrouter").
   let provider = session.backend === "openrouter" ? "openrouter" : "gemini";
@@ -250,7 +245,7 @@ export async function handleAiChat(request, env, cfg, cors) {
   const orOk = async () => openrouterConfigured(env) && (await orEnabled(kv)) && !(await getInt(kv, orDeadKey));
   const gemReqKey = `ai:gem:req:${day}`;
   const gemDeadKey = `ai:gem:dead:${day}`;
-  const gemOnlyOk = async () => geminiConfigured(env) && !(await getInt(kv, gemDeadKey)) && (await getInt(kv, gemReqKey)) + pendingFor(gemReqKey) < geminiLimits(env).maxRequests;
+  const gemOnlyOk = async () => geminiConfigured(env) && !(await getInt(kv, gemDeadKey)) && (await getInt(kv, gemReqKey)) < geminiLimits(env).maxRequests;
   // 외부 제공자 중 지금 쓸 수 있는 쪽 — Gemini(무료)를 먼저, 없으면 OpenRouter(충전금).
   const extPick = async () => ((await gemOnlyOk()) ? "gemini" : (await orOk()) ? "openrouter" : null);
   const gemOk = async () => !!(await extPick());
@@ -331,8 +326,8 @@ export async function handleAiChat(request, env, cfg, cors) {
   };
   const saveCounters = async () => {
     // 오류로 끝나는 요청 — 모아 둔 몫까지 바로 쓴다.
-    if (spent) await addNeurons(kv, usedStored, spent, { force: true, now });
-    if (gemCalls) await addCounter(kv, gemReqKey, await getInt(kv, gemReqKey), gemCalls, GEM_FLUSH, { force: true });
+    if (spent) await addNeurons(kv, spent, { now });
+    if (gemCalls) await addCounter(kv, gemReqKey, gemCalls);
   };
   let reply = "";
   let capped = false; // 이번 요청에서 Workers AI 카운터를 상한으로 못박았는가 (아래 마지막 저장이 덮어쓰지 않게)
@@ -513,8 +508,8 @@ export async function handleAiChat(request, env, cfg, cors) {
   const usage = await recordUsage(kv, sessionId, session.topic, phase, spent, false, { tin: tokIn, tout: tokOut }, gemini ? provider : "workers", session.uid);
   // 모은 뉴런은 면담별 사용량을 쓰는 때(첫 턴·5턴마다·평가 턴)에 함께 쓴다. 평가 없이 중간에 끝난 면담의 몫이
   // 인스턴스에 남았다가 사라져, 평가 없는 점검 면담 34번이 전체 카운터에 거의 잡히지 않았다 (2026-11-22).
-  if (spent && !capped) await addNeurons(kv, usedStored, spent, { force: shouldFlushUsage(usage, phase), now });
-  if (gemCalls) await addCounter(kv, gemReqKey, await getInt(kv, gemReqKey), gemCalls, GEM_FLUSH);
+  if (spent && !capped) await addNeurons(kv, spent, { now });
+  if (gemCalls) await addCounter(kv, gemReqKey, gemCalls);
   if (!reply) {
     console.warn(JSON.stringify({ evt: "empty_response", sessionId: sessionId.slice(0, 8), phase, backend: gemini ? provider : "workers" }));
     return json({ error: "empty_response" }, 502, cors);
@@ -928,7 +923,7 @@ async function geminiHasRoom(kv, env, day) {
   const lim = geminiLimits(env);
   if (await getInt(kv, `ai:gem:dead:${day}`)) return false;
   const [sessions, reqs] = await Promise.all([getInt(kv, `ai:gem:sessions:${day}`), getInt(kv, `ai:gem:req:${day}`)]);
-  return sessions < lim.maxSessions && reqs + pendingFor(`ai:gem:req:${day}`) + 25 <= lim.maxRequests; // 면담 한 회 약 25~30회 호출
+  return sessions < lim.maxSessions && reqs + 25 <= lim.maxRequests; // 면담 한 회 약 25~30회 호출
 }
 
 /** OpenRouter 폴백으로 면담을 시작할 수 있는지 (키가 있고 그날 402·401 을 받지 않았을 때). 지출 상한은 충전금 자체다. */
@@ -968,17 +963,4 @@ function json(body, status, cors) {
     status,
     headers: { "Content-Type": "application/json", ...cors },
   });
-}
-
-/**
- * POST /interview/ai/migrate (관리자) — 예전 KV 의 값을 D1 으로 한 번 복사한다(d1kv.js migrateFromKV).
- * 다시 불러도 이미 있는 키는 덮지 않으므로 안전하다.
- */
-export async function handleAiMigrate(request, env, cfg, cors) {
-  if (!env.DB || !env.RATE_LIMIT_KV) return json({ error: "no_d1" }, 503, cors);
-  const user = await authenticate(request, cfg);
-  if (user.error) return json({ error: user.error }, user.status, cors);
-  if (user.uid !== cfg.ownerUid) return json({ error: "forbidden" }, 403, cors);
-  const r = await migrateFromKV(storeFor(env), env.RATE_LIMIT_KV);
-  return json({ ok: true, ...r }, 200, cors);
 }

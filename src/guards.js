@@ -1,5 +1,5 @@
 /**
- * 워커 공통 방어 — CORS 허용 목록과 IP 레이트리밋. 런타임 의존(KV·fetch)이 없어서
+ * 워커 공통 방어 — CORS 허용 목록과 IP 요청 제한. 런타임 의존(KV·fetch)이 없어서
  * test/guards.test.mjs 가 그대로 import 해 검증한다.
  */
 
@@ -37,40 +37,6 @@ export function corsFor(request, env) {
 }
 
 /**
- * IP 당 창 하나에 요청 수를 센다. KV 가 없거나 IP 를 못 얻거나 KV 가 실패하면 통과시킨다(가용성 우선).
- * prefix 로 경로별 카운터를 나눈다 — 면담 시작(iv)과 AI 면담 시작(aiStart)이 서로 한도를 갉아먹지 않게.
- */
-export async function checkRateLimit(kv, ip, { prefix = "iv", max = 20, windowSec = 600 } = {}) {
-  if (!kv || !ip) return true;
-  const key = `${prefix}:${ip}`;
-  // 값은 "횟수:창이 끝나는 시각(초)". 예전처럼 put 마다 expirationTtl 을 다시 주면 요청이 10분 안쪽
-  // 간격으로 이어지는 동안 창이 끝없이 밀려서, 누적 횟수가 한도에 닿으면 계속 막힌다. 창 끝을 고정한다.
-  const now = Math.floor(Date.now() / 1000);
-  let count = 0;
-  let resetAt = now + windowSec;
-  try {
-    const raw = await kv.get(key);
-    if (raw) {
-      const [c, r] = String(raw).split(":");
-      const end = parseInt(r, 10);
-      if (!end || end > now) {
-        count = parseInt(c, 10) || 0;
-        if (end) resetAt = end;
-      }
-    }
-  } catch {
-    return true; // KV 읽기 실패로 정상 사용자를 막지 않는다
-  }
-  if (count >= max) return false;
-  try {
-    await kv.put(key, `${count + 1}:${resetAt}`, { expiration: Math.max(resetAt, now + 60) });
-  } catch {
-    /* 카운트 저장에 실패해도 이번 요청은 이미 허용됐다 */
-  }
-  return true;
-}
-
-/**
  * 워커 프로세스(isolate) 메모리에서 IP 당 요청 수를 센다. KV 를 쓰지 않는다. 한 isolate 안에서만 세므로 여러 서버에 흩어진
  * 요청은 다 막지 못하지만, 한 곳에서 몰아치는 반복 호출은 막는다. 메모리가 커지지 않게 항목 수를 제한한다.
  */
@@ -97,7 +63,7 @@ export function _memReset() {
 }
 
 /**
- * IP 당 요청 제한. KV 를 쓰지 않는다 — 예전 checkRateLimit 은 허용된 요청마다 KV 에 써서, 로그인 없이 부를 수 있는
+ * IP 당 요청 제한. KV 를 쓰지 않는다 — 예전 방식(KV 카운터)은 허용된 요청마다 KV 에 써서, 로그인 없이 부를 수 있는
  * 경로(/interview/start, /ai/keys)를 IP 하나로 반복 호출하면 하루 KV 쓰기 1,000회를 다 써 사이트가 멈출 수 있었다
  * (2026-11-30 점검). 두 겹으로 센다:
  *   1. Cloudflare Rate Limiting 바인딩(wrangler.toml [[ratelimits]]) — 배포 직후 시험에서 90여 번을 불러도 한 번도

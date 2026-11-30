@@ -9,7 +9,7 @@
  * 플러그인을 폐기하면서 2026-11-21 에 없앴다 (연결 코드·tokenVersion 도 함께 쓰지 않는다).
  */
 import { handleInterviewStart } from "./interviewRoutes.js";
-import { handleAiStart, handleAiChat, handleAiHandoff, handleAiStatus, handleAiUsage, handleAiUsageHistory, handleAiUsageDay, handleAiKeys, handleAiLimits, handleAiScenarios, handleAiMigrate } from "./aiRoutes.js";
+import { handleAiStart, handleAiChat, handleAiHandoff, handleAiStatus, handleAiUsage, handleAiUsageHistory, handleAiUsageDay, handleAiKeys, handleAiLimits, handleAiScenarios } from "./aiRoutes.js";
 import { storeFor, purgeExpired } from "./d1kv.js";
 import { rollupMissing } from "./usageDaily.js";
 import { corsFor, allowRequest } from "./guards.js";
@@ -23,16 +23,15 @@ const DEFAULT_OWNER_UID = "S4b2Zqzff2XHNznL1Wcq6RiZVGv1";
 
 // 배포된 워커가 최신인지 밖에서 확인하기 위한 버전 문자열.
 // 이 파일을 고칠 때마다 함께 올린다 — 그래야 `curl .../health` 로 붙었는지 판별된다.
-const WORKER_VERSION = "2026-11-30.4";
+const WORKER_VERSION = "2026-11-30.5";
 
 // CORS 헤더는 요청마다 guards.js 의 corsFor 가 만든다 (허용 목록에 있는 Origin 만 통과).
 
 // /interview/start 는 로그인이 필요 없다 — 학생 브라우저가 세션을 시작하기 전부터 부르는
 // 경로라서다. 그만큼 인증 없이 열려 있어, 외부에서 스크립트로 반복 호출하면 Cloudflare 무료
-// 한도(하루 10만 요청)를 실제 학생 몫까지 갉아먹을 수 있다. env.RATE_LIMIT_KV 가 설정돼 있을
-// 때만 IP 당 창 하나에 요청 수를 센다 — KV 바인딩을 아직 안 만든 배포(로컬 dev 등)에서는
-// 그냥 통과시킨다(가용성을 우선한다). 지금은 KV 를 쓰지 않고 guards.js 의 allowRequest 가 Rate Limiting 바인딩과
-// isolate 메모리 카운터로 센다 — 아래 *_LIMIT 은 메모리 카운터의 값(10분 창)이다.
+// 한도(하루 10만 요청)를 실제 학생 몫까지 갉아먹을 수 있다. guards.js 의 allowRequest 가 IP 당 요청 수를
+// Rate Limiting 바인딩과 isolate 메모리 카운터로 센다(KV·D1 에 쓰지 않는다) — 아래 *_LIMIT 은 메모리 카운터의 값(10분 창)이다.
+// 두 방식 모두 요청이 여러 서버로 흩어지면 엄격하게 막지 못한다(2026-11-30 확인, review/security-audit-2026-11-30.md).
 
 // 키 없는 AI 면담 시작은 로그인이 필요하고 1인당 하루 횟수도 있지만, 계정을 여러 개 만들어 우회할 수 있다.
 // 그래서 IP 당으로도 센다. 학교처럼 한 IP 에 학생이 몰려도 되게 넉넉히 잡았다.
@@ -126,7 +125,6 @@ async function handle(request, env, CORS) {
       if (url.pathname === "/interview/ai/usage/day") return await handleAiUsageDay(request, env, cfg, CORS);
       if (url.pathname === "/interview/ai/limits") return await handleAiLimits(request, env, cfg, CORS);
       if (url.pathname === "/interview/ai/scenarios") return await handleAiScenarios(request, env, cfg, CORS);
-      if (url.pathname === "/interview/ai/migrate") return await handleAiMigrate(request, env, cfg, CORS);
     }
     return json({ error: "not_found" }, 404);
   } catch (err) {
