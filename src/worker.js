@@ -9,7 +9,8 @@
  * 플러그인을 폐기하면서 2026-11-21 에 없앴다 (연결 코드·tokenVersion 도 함께 쓰지 않는다).
  */
 import { handleInterviewStart } from "./interviewRoutes.js";
-import { handleAiStart, handleAiChat, handleAiHandoff, handleAiStatus, handleAiUsage, handleAiUsageHistory, handleAiUsageDay, handleAiKeys, handleAiLimits, handleAiScenarios } from "./aiRoutes.js";
+import { handleAiStart, handleAiChat, handleAiHandoff, handleAiStatus, handleAiUsage, handleAiUsageHistory, handleAiUsageDay, handleAiKeys, handleAiLimits, handleAiScenarios, handleAiMigrate } from "./aiRoutes.js";
+import { storeFor, purgeExpired } from "./d1kv.js";
 import { rollupMissing } from "./usageDaily.js";
 import { corsFor, allowRequest } from "./guards.js";
 
@@ -22,7 +23,7 @@ const DEFAULT_OWNER_UID = "S4b2Zqzff2XHNznL1Wcq6RiZVGv1";
 
 // 배포된 워커가 최신인지 밖에서 확인하기 위한 버전 문자열.
 // 이 파일을 고칠 때마다 함께 올린다 — 그래야 `curl .../health` 로 붙었는지 판별된다.
-const WORKER_VERSION = "2026-11-30.3";
+const WORKER_VERSION = "2026-11-30.4";
 
 // CORS 헤더는 요청마다 guards.js 의 corsFor 가 만든다 (허용 목록에 있는 Origin 만 통과).
 
@@ -50,12 +51,21 @@ export default {
   },
   // 매일 예약 실행(wrangler.toml [triggers]) — 끝난 날의 면담 사용량 요약을 남긴다(usageDaily.js). AI 는 부르지 않는다.
   async scheduled(event, env, ctx) {
-    if (!env.RATE_LIMIT_KV) return;
+    const store = storeFor(env);
+    if (!store) return;
     ctx.waitUntil(
-      rollupMissing(env.RATE_LIMIT_KV, event.scheduledTime || Date.now()).catch((e) =>
+      rollupMissing(store, event.scheduledTime || Date.now()).catch((e) =>
         console.warn(JSON.stringify({ evt: "usage_rollup_failed", detail: String(e && e.message ? e.message : e).slice(0, 200) }))
       )
     );
+    // D1 에 둔 값은 스스로 사라지지 않는다 — 만료된 행을 하루 한 번 지운다(d1kv.js).
+    if (env.DB) {
+      ctx.waitUntil(
+        purgeExpired(store).catch((e) =>
+          console.warn(JSON.stringify({ evt: "d1_purge_failed", detail: String(e && e.message ? e.message : e).slice(0, 200) }))
+        )
+      );
+    }
   },
 };
 
@@ -116,6 +126,7 @@ async function handle(request, env, CORS) {
       if (url.pathname === "/interview/ai/usage/day") return await handleAiUsageDay(request, env, cfg, CORS);
       if (url.pathname === "/interview/ai/limits") return await handleAiLimits(request, env, cfg, CORS);
       if (url.pathname === "/interview/ai/scenarios") return await handleAiScenarios(request, env, cfg, CORS);
+      if (url.pathname === "/interview/ai/migrate") return await handleAiMigrate(request, env, cfg, CORS);
     }
     return json({ error: "not_found" }, 404);
   } catch (err) {

@@ -23,6 +23,7 @@ import { neuronsUsed, addNeurons, currentBase, windowValues, windowKeys, freeAt,
 import { addCounter, pendingFor, GEM_FLUSH, cachedUsage, rememberUsage, shouldFlushUsage } from "./kvBatch.js";
 import { prepareInterview, listScenarios, SAFETY_SETTINGS } from "./interviewRoutes.js";
 import { normalizePut, seal, open as openStored, MAX_BODY_CHARS } from "./aiKeyStore.js";
+import { storeFor, migrateFromKV } from "./d1kv.js";
 import { geminiConfigured, geminiModel, callGemini, isGeminiQuotaError, isGeminiDayQuota, isGeminiRegionBlocked, isGeminiServerError, probeGemini } from "./geminiBackend.js";
 import { rollupMissing, daySummary, compact, isDay } from "./usageDaily.js";
 import { auditEval } from "./evalAudit.js";
@@ -55,7 +56,7 @@ const DEFAULT_GEMINI_REQUESTS = 100000;
 
 /** POST /interview/ai/start — 케이스를 뽑고 세션을 KV 에 만든다. */
 export async function handleAiStart(request, env, cfg, cors) {
-  const kv = env.RATE_LIMIT_KV;
+  const kv = storeFor(env);
   if (!env.AI || !kv) return json({ error: "ai_not_configured" }, 503, cors);
 
   const user = await authenticate(request, cfg);
@@ -145,7 +146,7 @@ async function reopenAt(kv, env, limits) {
 
 /** POST /interview/ai/chat — {sessionId, messages:[{role:"user"|"assistant", text}]} */
 export async function handleAiChat(request, env, cfg, cors) {
-  const kv = env.RATE_LIMIT_KV;
+  const kv = storeFor(env);
   if (!env.AI || !kv) return json({ error: "ai_not_configured" }, 503, cors);
 
   const user = await authenticate(request, cfg);
@@ -536,7 +537,7 @@ export async function handleAiChat(request, env, cfg, cors) {
  * (소진이 확인된 경우에만, 그리고 그 세션의 주인에게만).
  */
 export async function handleAiHandoff(request, env, cfg, cors) {
-  const kv = env.RATE_LIMIT_KV;
+  const kv = storeFor(env);
   if (!kv) return json({ error: "ai_not_configured" }, 503, cors);
   const user = await authenticate(request, cfg);
   if (user.error) return json({ error: user.error }, user.status, cors);
@@ -568,7 +569,7 @@ export async function handleAiHandoff(request, env, cfg, cors) {
  * 검증·암호화는 aiKeyStore.js (KEY_ENCRYPTION_SECRET 이 있으면 암호화).
  */
 export async function handleAiKeys(request, env, cfg, cors) {
-  const kv = env.RATE_LIMIT_KV;
+  const kv = storeFor(env);
   if (!kv) return json({ error: "ai_not_configured" }, 503, cors);
 
   const user = await authenticate(request, cfg);
@@ -633,7 +634,7 @@ async function getUserLimit(kv, uid) {
  * 사용자 문서(Firestore)가 아니라 KV 에 두는 이유: 사용자가 자기 문서에 값을 넣을 수 있어서, 관리자만 쓸 수 있는 곳이 필요하다.
  */
 export async function handleAiLimits(request, env, cfg, cors) {
-  const kv = env.RATE_LIMIT_KV;
+  const kv = storeFor(env);
   if (!kv) return json({ error: "ai_not_configured" }, 503, cors);
   const user = await authenticate(request, cfg);
   if (user.error) return json({ error: user.error }, user.status, cors);
@@ -689,7 +690,7 @@ export async function handleAiScenarios(request, env, cfg, cors) {
  * 하루 총량만으로는 면담 한 회에 실제로 얼마가 드는지, 모델 없이 답한 턴이 얼마나 되는지 알 수 없었다.
  */
 export async function handleAiUsage(request, env, cfg, cors) {
-  const kv = env.RATE_LIMIT_KV;
+  const kv = storeFor(env);
   if (!kv) return json({ error: "ai_not_configured" }, 503, cors);
   const user = await authenticate(request, cfg);
   if (user.error) return json({ error: user.error }, user.status, cors);
@@ -754,7 +755,7 @@ export async function handleAiUsage(request, env, cfg, cors) {
 
 /** 관리자 — 날짜별 사용량 목록(최신이 위). 오늘 줄은 남은 기록으로 바로 계산하고, 끝난 날 중 요약이 없는 날은 여기서 만든다. */
 export async function handleAiUsageHistory(request, env, cfg, cors) {
-  const kv = env.RATE_LIMIT_KV;
+  const kv = storeFor(env);
   if (!kv) return json({ error: "ai_not_configured" }, 503, cors);
   const user = await authenticate(request, cfg);
   if (user.error) return json({ error: user.error }, user.status, cors);
@@ -767,7 +768,7 @@ export async function handleAiUsageHistory(request, env, cfg, cors) {
 
 /** 관리자 — 한 날짜의 세부(계정별·주제별 합계, 그리고 기록이 남아 있으면 면담 1건씩). */
 export async function handleAiUsageDay(request, env, cfg, cors) {
-  const kv = env.RATE_LIMIT_KV;
+  const kv = storeFor(env);
   if (!kv) return json({ error: "ai_not_configured" }, 503, cors);
   const user = await authenticate(request, cfg);
   if (user.error) return json({ error: user.error }, user.status, cors);
@@ -820,7 +821,7 @@ async function recordUsage(kv, sessionId, topic, phase, neurons, local, tokens =
 
 /** GET 대신 POST /interview/ai/status — 오늘 남은 양 (설정 화면 안내용, 인증 불필요). */
 export async function handleAiStatus(env, cors, request = null, cfg = null) {
-  const kv = env.RATE_LIMIT_KV;
+  const kv = storeFor(env);
   if (!env.AI || !kv) return json({ enabled: false }, 200, cors);
   const limits = readLimits(env);
   const used = await neuronsUsed(kv, limits.cap);
@@ -967,4 +968,17 @@ function json(body, status, cors) {
     status,
     headers: { "Content-Type": "application/json", ...cors },
   });
+}
+
+/**
+ * POST /interview/ai/migrate (관리자) — 예전 KV 의 값을 D1 으로 한 번 복사한다(d1kv.js migrateFromKV).
+ * 다시 불러도 이미 있는 키는 덮지 않으므로 안전하다.
+ */
+export async function handleAiMigrate(request, env, cfg, cors) {
+  if (!env.DB || !env.RATE_LIMIT_KV) return json({ error: "no_d1" }, 503, cors);
+  const user = await authenticate(request, cfg);
+  if (user.error) return json({ error: user.error }, user.status, cors);
+  if (user.uid !== cfg.ownerUid) return json({ error: "forbidden" }, 403, cors);
+  const r = await migrateFromKV(storeFor(env), env.RATE_LIMIT_KV);
+  return json({ ok: true, ...r }, 200, cors);
 }
