@@ -22,7 +22,7 @@ const DEFAULT_OWNER_UID = "S4b2Zqzff2XHNznL1Wcq6RiZVGv1";
 
 // 배포된 워커가 최신인지 밖에서 확인하기 위한 버전 문자열.
 // 이 파일을 고칠 때마다 함께 올린다 — 그래야 `curl .../health` 로 붙었는지 판별된다.
-const WORKER_VERSION = "2026-11-30.1";
+const WORKER_VERSION = "2026-11-30.2";
 
 // CORS 헤더는 요청마다 guards.js 의 corsFor 가 만든다 (허용 목록에 있는 Origin 만 통과).
 
@@ -62,7 +62,18 @@ async function handle(request, env, CORS) {
   if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
 
   const url = new URL(request.url);
-  if (url.pathname === "/health") return json({ ok: true, version: WORKER_VERSION });
+  if (url.pathname === "/health") {
+    // 요청 제한 바인딩이 붙어 동작하는지 밖에서 확인한다(고정 키 하나만 센다 — 학생 IP 와 섞이지 않는다).
+    let limiter = "none";
+    if (env.IV_LIMITER) {
+      try {
+        limiter = JSON.stringify(await env.IV_LIMITER.limit({ key: "health-probe" }));
+      } catch (e) {
+        limiter = "error: " + String((e && e.message) || e).slice(0, 200);
+      }
+    }
+    return json({ ok: true, version: WORKER_VERSION, limiter });
+  }
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
 
   try {
