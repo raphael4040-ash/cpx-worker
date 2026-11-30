@@ -6,13 +6,17 @@ import { allowedOrigins, corsFor, allowRequest, memAllow, _memReset } from "../s
 const req = (origin) => new Request("https://w.test/x", { headers: origin ? { Origin: origin } : {} });
 
 test("CORS: 허용 목록에 있는 Origin 만 그대로 되돌려 준다", () => {
-  for (const o of ["https://cpx-practice.github.io", "https://raphael4040-ash.github.io", "http://localhost:8123"]) {
+  for (const o of ["https://cpxpert.web.app", "https://cpxpert.firebaseapp.com", "http://localhost:8123"]) {
     assert.equal(corsFor(req(o), {})["Access-Control-Allow-Origin"], o);
+  }
+  // 옛 GitHub Pages 주소는 더 받지 않는다
+  for (const o of ["https://cpx-practice.github.io", "https://raphael4040-ash.github.io"]) {
+    assert.equal(corsFor(req(o), {})["Access-Control-Allow-Origin"], undefined);
   }
   assert.equal(corsFor(req("https://evil.example"), {})["Access-Control-Allow-Origin"], undefined);
   // 접두사만 같은 도메인은 통과하면 안 된다
-  assert.equal(corsFor(req("https://cpx-practice.github.io.evil.example"), {})["Access-Control-Allow-Origin"], undefined);
-  assert.equal(corsFor(req("http://cpx-practice.github.io"), {})["Access-Control-Allow-Origin"], undefined);
+  assert.equal(corsFor(req("https://cpxpert.web.app.evil.example"), {})["Access-Control-Allow-Origin"], undefined);
+  assert.equal(corsFor(req("http://cpxpert.web.app"), {})["Access-Control-Allow-Origin"], undefined);
 });
 
 test("CORS: Origin 이 없는 호출(훅의 curl)은 헤더 없이도 통하고, Vary 는 항상 붙는다", () => {
@@ -26,8 +30,8 @@ test("CORS: ALLOWED_ORIGINS 환경변수로 바꿀 수 있고, 비어 있으면 
   const env = { ALLOWED_ORIGINS: " https://a.example , https://b.example " };
   assert.deepEqual(allowedOrigins(env), ["https://a.example", "https://b.example"]);
   assert.equal(corsFor(req("https://a.example"), env)["Access-Control-Allow-Origin"], "https://a.example");
-  assert.equal(corsFor(req("https://cpx-practice.github.io"), env)["Access-Control-Allow-Origin"], undefined);
-  assert.ok(allowedOrigins({ ALLOWED_ORIGINS: " , " }).includes("https://cpx-practice.github.io"));
+  assert.equal(corsFor(req("https://cpxpert.web.app"), env)["Access-Control-Allow-Origin"], undefined);
+  assert.ok(allowedOrigins({ ALLOWED_ORIGINS: " , " }).includes("https://cpxpert.web.app"));
 });
 
 test("요청 제한: 바인딩이 막으면 막고, 통과해도 메모리 카운터가 따로 센다 — KV 는 쓰지 않는다", async () => {

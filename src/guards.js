@@ -3,13 +3,12 @@
  * test/guards.test.mjs 가 그대로 import 해 검증한다.
  */
 
-// 웹 기록판이 서비스되는 주소. 새 주소와, 이미 공유된 링크용 옛 주소, 로컬 개발 서버(.claude/launch.json 의 8123).
+// 웹 기록판이 서비스되는 주소(Firebase Hosting)와 로컬 개발 서버(.claude/launch.json 의 8123).
+// 옛 GitHub Pages 주소(cpx-practice.github.io, raphael4040-ash.github.io)는 이전 안내만 남아 2026-11-30 뺐다.
 // 바꾸려면 wrangler.toml 의 ALLOWED_ORIGINS(쉼표로 구분)에 적는다.
 const DEFAULT_ORIGINS = [
   "https://cpxpert.web.app",
   "https://cpxpert.firebaseapp.com",
-  "https://cpx-practice.github.io",
-  "https://raphael4040-ash.github.io",
   "http://localhost:8123",
   "http://127.0.0.1:8123",
 ];

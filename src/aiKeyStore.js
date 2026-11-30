@@ -1,7 +1,7 @@
 /**
  * 계정별 AI 키 보관 — 검증과 암호화. 런타임 의존(KV·fetch)이 없어서 test/aiKeyStore.test.mjs 가 그대로 import 한다.
  *
- * 면담 탭의 "내 계정에 키 저장"을 켠 사용자의 키를 KV(`aikeys:{uid}`)에 둔다. Firebase 규칙을 건드리지 않아도 되고,
+ * 면담 탭의 "내 계정에 키 저장"을 켠 사용자의 키를 워커 저장소(D1, 키 `aikeys:{uid}` — d1kv.js)에 둔다. Firebase 규칙을 건드리지 않아도 되고,
  * 워커가 이미 하고 있는 Firebase 토큰 확인(aiRoutes.js authenticate)을 그대로 쓴다.
  *
  * 워커 비밀값 KEY_ENCRYPTION_SECRET 이 있으면 AES-GCM 으로 암호화해 저장한다(키는 비밀값+uid 로 계정마다 다르게 만든다).
@@ -9,7 +9,7 @@
  * 운영자는 비밀값을 가진 사람이라 기술적으로는 복호화할 수 있다 — 화면 안내문에도 그렇게 적혀 있다.
  */
 
-// 웹 기록판의 docs/aikeys.js KEY_PROVIDERS 와 같아야 한다. "free"(키 없음)는 저장할 키가 없다.
+// 웹 기록판의 docs/aikeys.js KEY_PROVIDERS 와 같아야 한다(cpx-tracker/test/crossRepo.test.mjs 가 확인). "free"(키 없음)는 저장할 키가 없다.
 export const KEY_PROVIDERS = ["gemini", "openai", "anthropic", "openrouter"];
 export const MAX_VALUE_CHARS = 400; // API 키·모델 이름보다 훨씬 넉넉하다
 export const MAX_BODY_CHARS = 4000; // 요청 전체 상한 — 이 엔드포인트를 임의 데이터 저장소로 쓰지 못하게

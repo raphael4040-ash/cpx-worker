@@ -18,12 +18,12 @@ import { corsFor, allowRequest } from "./guards.js";
 // 안 넣으면 아래 기본값을 쓴다. 웹앱에 그대로 노출되는 공개 식별자라 코드에 박아둬도 안전하다.
 const DEFAULT_PROJECT_ID = "cpx-tracker";
 
-// 기록판 주인(관리자)의 uid. firestore.rules 의 ownerUid() 와 반드시 같아야 한다.
+// 기록판 주인(관리자)의 uid. firestore.rules 의 ownerUid()·사이트 app.js 와 같아야 한다(cpx-tracker/test/crossRepo.test.mjs 가 확인).
 const DEFAULT_OWNER_UID = "S4b2Zqzff2XHNznL1Wcq6RiZVGv1";
 
 // 배포된 워커가 최신인지 밖에서 확인하기 위한 버전 문자열.
 // 이 파일을 고칠 때마다 함께 올린다 — 그래야 `curl .../health` 로 붙었는지 판별된다.
-const WORKER_VERSION = "2026-11-30.5";
+const WORKER_VERSION = "2026-11-30.6";
 
 // CORS 헤더는 요청마다 guards.js 의 corsFor 가 만든다 (허용 목록에 있는 Origin 만 통과).
 
