@@ -279,7 +279,7 @@
         "negatives": ["발열 없음", "복부 압통 없음", "신경학적 이상 없음"]
       },
       "variations": {
-        "onsetWeeks": [2, 3], "severity": [5, 6, 7], "lmp": [6, 7, 8], "weight": [3, 4, 5],
+        "onsetWeeks": [2, 3], "severity": [5, 6, 7], "lmp": [8, 9, 10], "weight": [3, 4, 5],
         "test": ["집에서 검사해봤는데 두 줄이 나왔어요.", "아직 검사는 안 해봤어요."]
       },
       "disclosure": {

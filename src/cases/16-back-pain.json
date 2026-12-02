@@ -283,7 +283,7 @@
           "심부건반사": "무릎·아킬레스건 반사 모두 양측 대칭, 정상",
           "회음부 감각": "정상",
           "항문 괄약근 긴장도": "정상",
-          "보행": "발뒤꿈치 보행 시 {{side}}쪽이 서툴다",
+          "보행": "{{side}}쪽 다리를 조심스럽게 디디며 걷는다",
           "늑골척추각 압통": "없음"
         },
         "negatives": [
@@ -328,10 +328,7 @@
           "발등을 드는 힘이 좀 약해진 것 같아요.",
           "힘 빠진 건 없어요."
         ],
-        "motorFinding": [
-          "환측 발목 배굴 근력이 4/5 로 약간 감소",
-          "양측 근력 정상"
-        ]
+        "motorFinding": ["환측 발목 배굴 근력이 4/5 로 약간 감소하고 발뒤꿈치 보행 시 환측이 서툴다", "양측 근력 정상이고 발뒤꿈치 보행도 잘 한다"]
       },
       "pairedVariations": [["weakness", "motorFinding"]],
       "disclosure": {
@@ -815,10 +812,7 @@
           6,
           8
         ],
-        "level": [
-          "흉추 하부",
-          "요추 상부"
-        ],
+        "level": ["흉추 하부"],
         "radiation": [
           "옆구리를 따라 앞쪽으로 띠처럼 뻗침",
           "특별한 방사통 없음"
@@ -855,7 +849,7 @@
         "breast": ["특이소견 없음", {"text": "우측 유방에 수술 흉터가 있다", "sexOnly": "female"}, "특이소견 없음"],
         "lungFinding": ["우측 상부 호흡음이 약간 감소", "양측 정상", "양측 정상"]
       },
-      "pairedVariations": [["cancerHx", "breast", "cancerPmh", "lungFinding"], ["weakness", "motorFinding"]],
+      "pairedVariations": [["cancerHx", "breast", "cancerPmh", "lungFinding"], ["weakness", "motorFinding", "sensoryFinding", "reflexFinding"]],
       "disclosure": {
         "spontaneous": [
           "허리가 오래 아프다는 것"

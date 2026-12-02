@@ -318,7 +318,7 @@
 
     {
       "id": "pu-diuretic",
-      "dx": "이뇨제(티아지드) 복용에 의한 다뇨",
+      "dx": "이뇨제(루프 이뇨제) 복용에 의한 다뇨",
       "constraints": { "ageRange": [55, 78], "sex": "any", "requiredRisk": ["고혈압"], "requiredRiskMin": 1, "forbidden": ["당뇨병"] },
       "occupationBias": ["retired", "housewife", "farmer", "market", "selfemp", "driver"],
       "ice": {
@@ -352,11 +352,11 @@
         "밤에 소변 때문에 깨나": "밤에는 {{nocturia}}번 정도예요. 주로 낮에 많이 봐요.",
         "당뇨 이야기를 들은 적": "당은 괜찮다고 했어요."
       },
-      "pmh": "고혈압으로 추적 중. {{onsetWeeks}}주 전 혈압 조절이 안 되어 약을 추가함",
+      "pmh": "고혈압으로 추적 중. {{onsetWeeks}}주 전 혈압이 잘 안 잡히고 발목이 부어 소변 나오는 약을 추가함",
       "meds": "기존 혈압약에 {{drugName}}을 추가로 복용 중",
       "allergy": "없음",
       "fh": "특이사항 없음",
-      "sh": "인물 카드를 따르되 짠 음식을 즐기고 물은 적게 마시는 편",
+      "sh": "인물 카드를 따르되 짠 음식을 즐기고 약을 바꾼 뒤로 입이 말라 물을 자주 마심",
       "pe": {
         "vitals": { "sbp": [124, 146], "dbp": [72, 86], "hr": [72, 92], "rr": [14, 18], "temp": [36.3, 37.1], "spo2": [96, 99],
                     "invariant": "발열이 없어야 한다. 수축기 100 미만으로 내리지 않는다." },
@@ -378,8 +378,8 @@
       },
       "variations": {
         "onsetWeeks": [2, 3, 4], "severity": [2, 3, 4],
-        "urineL": [2.5, 3], "intakeL": [2.5, 3], "nocturia": [1, 2],
-        "drugName": ["하이드로클로로티아지드", "이뇨 성분이 섞인 복합 혈압약"]
+        "urineL": [3.5, 4], "intakeL": [4, 4.5], "nocturia": [1, 2],
+        "drugName": ["푸로세미드 정", "라식스 정"]
       },
       "disclosure": {
         "spontaneous": ["소변을 자주 본다는 것"],
