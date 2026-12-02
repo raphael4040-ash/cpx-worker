@@ -28,7 +28,7 @@
         "location": "양쪽 코 모두",
         "radiation": "눈과 목 안쪽, 귀 안까지 간지러움",
         "aggravating": "{{trigger}}",
-        "relieving": "실내에 들어오면 덜하고 약국 알레르기약을 먹으면 몇 시간 좋아짐",
+        "relieving": "약국 알레르기약을 먹으면 몇 시간 좋아짐",
         "severity": "{{severity}}/10",
         "course": "해마다 같은 시기에 반복되며 몇 주 지나면 저절로 좋아짐",
         "timing": "아침에 일어날 때 가장 심하고 낮에는 덜함"
