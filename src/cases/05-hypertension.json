@@ -268,7 +268,7 @@
         "aggravating": "{{trigger}} 잘 생김",
         "relieving": "{{durationMin}}분쯤 지나면 저절로 가라앉고 그 뒤엔 축 처짐",
         "severity": "발작 때는 {{severity}}/10",
-        "course": "처음엔 한 달에 한 번이었는데 요즘은 일주일에 두세 번으로 잦아짐",
+        "course": "처음엔 한 달에 한 번이었는데 요즘은 일주일에 두세 번으로 잦아짐. 오늘도 진료를 기다리던 중 발작이 시작돼 아직 가라앉지 않음",
         "timing": "발작적. 한 번에 {{durationMin}}분 정도 지속되고 사이에는 멀쩡함"
       },
       "assoc": {

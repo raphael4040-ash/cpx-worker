@@ -71,11 +71,11 @@
       },
       "variations": {
         "onsetDays": [2, 3], "severity": [6, 7, 8],
-        "lastStool": ["사흘", "나흘"],
+        "lastStool": ["이틀", "사흘"],
         "surgery": ["예전에 맹장 수술을 받았어요.", "십 몇 년 전에 배를 열고 수술한 적이 있어요.", "장이 꼬여서 수술받은 적이 한 번 있어요."],
         "surgeryPmh": ["예전에 충수돌기 절제술 받음", "십여 년 전 개복 수술 받음", "장이 꼬여서(장염전) 수술받은 적 한 번 있음"]
       },
-      "pairedVariations": [["surgery", "surgeryPmh"]],
+      "pairedVariations": [["surgery", "surgeryPmh"], ["onsetDays", "lastStool"]],
       "disclosure": {
         "spontaneous": ["계속 토한다는 것"],
         "onlyIfAsked": ["가스와 대변이 안 나오는 것", "과거 복부 수술력", "토사물의 색과 냄새 변화", "소변량 감소", "복부 팽만"]

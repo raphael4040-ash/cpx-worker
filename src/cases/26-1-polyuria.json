@@ -73,7 +73,7 @@
       "variations": {
         "adherenceChart": ["당뇨약을 자주 거름", "당뇨약이 떨어져 두 달째 중단"],
         "onsetWeeks": [3, 4, 6, 8], "severity": [3, 4, 5],
-        "urineL": [3.5, 4, 5], "intakeL": [4, 5], "nocturia": [3, 4],
+        "urineL": [3.5, 4, 5], "intakeL": [4, 4.5, 5.5], "nocturia": [3, 4],
         "weightLoss": [4, 5, 7],
         "adherence": ["약을 자주 걸러요. 바쁘면 며칠씩 안 먹어요.", "약이 떨어져서 두 달째 안 먹고 있어요."],
         "glucoseCheck": ["집에 기계는 있는데 안 재본 지 오래됐어요.", "약국에서 재봤는데 높다고 하더라고요."],
@@ -82,7 +82,7 @@
           {"text": "외음부에 칸디다 감염을 시사하는 발적이 있다", "sexOnly": "female"}
         ]
       },
-      "pairedVariations": [["adherence", "adherenceChart"]],
+      "pairedVariations": [["adherence", "adherenceChart"], ["urineL", "intakeL"]],
       "disclosure": {
         "spontaneous": ["소변을 많이 본다는 것", "갈증이 심하다는 것"],
         "onlyIfAsked": ["체중감소", "당뇨약을 걸러 온 것", "시야가 흐린 것", "음부 가려움", "발 저림", "기립 시 어지럼"]
@@ -153,12 +153,12 @@
       "variations": {
         "trigger2Chart": ["1~2개월 전 교통사고로 두부 외상, 입원 치료", "1~2개월 전 뇌하수체 종양 수술", "특이 병력 없음"],
         "onsetWeeks": [2, 3, 6], "severity": [5, 6, 7],
-        "urineL": [6, 7, 8], "intakeL": [6, 7, 8], "nocturia": [3, 4, 5],
+        "urineL": [6, 7, 8], "intakeL": [6.5, 7.5, 8.5], "nocturia": [3, 4, 5],
         "trigger2": ["한두 달 전 교통사고로 머리를 다쳐 입원했었어요. 퇴원하고 얼마 안 돼서부터 이랬어요.", "한두 달 전에 뇌하수체에 혹이 있다고 해서 수술받았어요. 그 뒤로 이랬어요.", "머리를 다치거나 수술한 적은 없어요."],
         "visual": ["가끔 머리가 아픈데 눈은 괜찮아요.", "특별히 안 보이거나 하진 않아요."],
         "visualExam": ["시야 결손 없음", "대면검사에서 뚜렷한 시야 결손은 확인되지 않는다"]
       },
-      "pairedVariations": [["trigger2", "trigger2Chart"]],
+      "pairedVariations": [["trigger2", "trigger2Chart"], ["urineL", "intakeL"]],
       "disclosure": {
         "spontaneous": ["물을 계속 마시고 소변을 많이 본다는 것"],
         "onlyIfAsked": ["소변이 물처럼 맑다는 것", "찬물을 찾는 것", "머리 외상이나 뇌수술 병력", "밤에도 깨서 물을 마시는 것", "체중은 그대로라는 것"]
@@ -305,11 +305,11 @@
       "variations": {
         "monitoringChart": ["최근 한동안 혈중농도 검사 안 함", "정기 혈중농도 검사를 최근 거름"],
         "onsetMonths": [4, 6, 12], "severity": [4, 5, 6],
-        "urineL": [4, 5, 6], "intakeL": [5, 6], "nocturia": [2, 3, 4],
+        "urineL": [4, 5, 6], "intakeL": [4.5, 5.5, 6.5], "nocturia": [2, 3, 4],
         "lithiumYears": [8, 10, 12],
         "monitoring": ["요즘은 바빠서 피검사를 한동안 안 했어요.", "몇 달에 한 번 피검사를 하는데 최근에는 못 갔어요."]
       },
-      "pairedVariations": [["monitoring", "monitoringChart"]],
+      "pairedVariations": [["monitoring", "monitoringChart"], ["urineL", "intakeL"]],
       "disclosure": {
         "spontaneous": ["소변이 너무 많이 나온다는 것", "갈증이 난다는 것"],
         "onlyIfAsked": ["정신과 약을 오래 복용 중인 것", "약 이름과 복용 기간", "혈중 농도 검사를 거른 것", "손 떨림", "밤에 깨는 횟수"]
