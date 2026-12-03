@@ -274,3 +274,13 @@ test("관절을 움직여 보는 말은 운동범위 소견이다", () => {
   assert.equal(matchFindings("무릎 구부려 볼게요.", f), null);
   assert.equal(matchFindings("팔 움직여 보세요.", f), null);
 });
+
+test("isUnlimitedUser: 관리자와 AI_UNLIMITED_UIDS 계정만 하루 횟수 제한을 받지 않는다", async () => {
+  const { isUnlimitedUser } = await import("../src/aiLimits.js");
+  const cfg = { ownerUid: "OWNER" };
+  assert.equal(isUnlimitedUser("OWNER", cfg, {}), true);
+  assert.equal(isUnlimitedUser("T1", cfg, { AI_UNLIMITED_UIDS: " T0 , T1 " }), true);
+  assert.equal(isUnlimitedUser("S1", cfg, { AI_UNLIMITED_UIDS: "T0,T1" }), false);
+  assert.equal(isUnlimitedUser("S1", cfg, {}), false);
+  assert.equal(isUnlimitedUser("", cfg, { AI_UNLIMITED_UIDS: "," }), false);
+});

@@ -31,7 +31,7 @@ import { auditEval } from "./evalAudit.js";
 import { openrouterConfigured, openrouterModel, callOpenRouter, isOpenRouterDead, isOpenRouterBusy, probeOpenRouter } from "./openrouterBackend.js";
 import { misconductReply, sanitizeForEval, rudeNote, evalNote, withNote, nextMisconductState } from "./misconduct.js";
 import { matchFindings, vitalsReply, findingsReply } from "./peMatch.js";
-import { sanitizeMessages, neuronsFor, tokenCounts, extractReply, withTurnReminder, phaseFor, looksLikeEvaluation, withNotYetEvalNote, FEEDBACK_SYSTEM, feedbackOnlyMessages, insertFeedback, isOpeningTurn, isGreetingTurn, GREETING_REPLIES, isPeActionTurn, missingPeNarration, withPeNarratorNote, wrapExamGuide, isClosingTurn, CLOSING_REPLIES, promptPhaseFor, withTimeout, isCapacityError, parseUserLimit, validUid, MAX_USER_LIMIT } from "./aiLimits.js";
+import { sanitizeMessages, neuronsFor, tokenCounts, extractReply, withTurnReminder, phaseFor, looksLikeEvaluation, withNotYetEvalNote, FEEDBACK_SYSTEM, feedbackOnlyMessages, insertFeedback, isOpeningTurn, isGreetingTurn, GREETING_REPLIES, isPeActionTurn, missingPeNarration, withPeNarratorNote, wrapExamGuide, isClosingTurn, CLOSING_REPLIES, promptPhaseFor, withTimeout, isCapacityError, parseUserLimit, validUid, MAX_USER_LIMIT, isUnlimitedUser } from "./aiLimits.js";
 
 // 한국어 환자 연기 품질·뉴런 단가를 같이 보고 고른 기본값. wrangler.toml 의 AI_MODEL 로 바꾼다.
 const DEFAULT_AI_MODEL = "@cf/google/gemma-4-26b-a4b-it";
@@ -89,7 +89,7 @@ export async function handleAiStart(request, env, cfg, cors) {
   const userSessions = await getInt(kv, userKey);
   // 관리자가 계정별로 정해 둔 하루 면담 횟수가 있으면 그것을, 없으면 기본값을 쓴다 (handleAiLimits).
   const userLimit = (await getUserLimit(kv, user.uid)) ?? limits.perUser;
-  if (user.uid !== cfg.ownerUid && userSessions >= userLimit) {
+  if (!isUnlimitedUser(user.uid, cfg, env) && userSessions >= userLimit) {
     return json({ error: "user_daily_limit", limit: userLimit, resetsAt: nextResetIso() }, 429, cors);
   }
 
@@ -828,7 +828,7 @@ export async function handleAiStatus(env, cors, request = null, cfg = null) {
     try {
       const user = await authenticate(request, cfg);
       if (!user.error) {
-        const limit = user.uid === cfg.ownerUid ? null : (await getUserLimit(kv, user.uid)) ?? limits.perUser;
+        const limit = isUnlimitedUser(user.uid, cfg, env) ? null : (await getUserLimit(kv, user.uid)) ?? limits.perUser;
         mine = { usedToday: await getInt(kv, `ai:user:${utcDay()}:${user.uid}`), limit };
       }
     } catch {
