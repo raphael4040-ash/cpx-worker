@@ -334,3 +334,17 @@ export function parseUserLimit(v) {
 export function validUid(s) {
   return typeof s === "string" && /^[A-Za-z0-9_-]{6,128}$/.test(s);
 }
+
+/**
+ * 하루 면담 횟수 제한을 받지 않는 계정인가. 관리자와 env.AI_UNLIMITED_UIDS(쉼표 구분)에 적힌 계정이다.
+ * 연습·점검용 계정에 쓴다 (2026-12-03). 전체 무료 뉴런 한도는 그대로 적용된다.
+ */
+export function isUnlimitedUser(uid, cfg, env) {
+  if (!uid) return false;
+  if (cfg && uid === cfg.ownerUid) return true;
+  return String(env?.AI_UNLIMITED_UIDS || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .includes(uid);
+}
