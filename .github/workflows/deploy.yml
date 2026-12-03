@@ -44,9 +44,11 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
+          set -o pipefail  # wrangler 가 실패했는데 jq 가 빈 목록으로 넘어가 "없음"으로 잘못 보이는 것을 막는다
           if ! names=$(npx --yes wrangler@4.170.0 secret list --format json | jq -r '.[].name'); then
             echo "::warning::비밀값 목록을 읽지 못했습니다 (토큰 권한 확인)"; exit 0
           fi
+          echo "등록된 비밀값 $(printf '%s\n' "$names" | grep -c .)개 (이름은 출력하지 않음)"
           for s in KEY_ENCRYPTION_SECRET; do
             if printf '%s\n' "$names" | grep -qx "$s"; then echo "$s: 설정됨"; else echo "::warning::$s 가 설정돼 있지 않습니다 (README 시크릿 표 참고)"; fi
           done
