@@ -80,10 +80,9 @@ curl https://cpx-upload.<계정>.workers.dev/health
 작업 PC 의 node 는 한컴 번들 32비트(`ia32`)뿐이라 wrangler 가 돌지 않습니다(`workerd` 는 64비트
 전용). 64비트 Node 가 있는 곳이라면 `npx wrangler deploy` 가 Actions 와 같은 결과를 냅니다.
 
-`scripts/deploy_multi.py`(REST API 직접 업로드)는 `[vars]`·`[ai]`·`[[kv_namespaces]]` 만 옮기고
-**D1·레이트리밋 바인딩, 크론, placement 는 옮기지 않습니다.** 지금 구조에서 이걸로 올리면 `DB`
-바인딩이 빠져 키 없는 면담이 꺼지니 쓰지 마세요. `deploy.sh`(단일 파일 업로드)와 대시보드에
-`worker.js` 를 붙여넣는 방법도 다중 모듈 구조가 된 뒤로는 동작하지 않습니다.
+예전에 쓰던 REST API 직접 업로드 스크립트(`deploy.sh`, `scripts/deploy_multi.py`)는 D1·레이트리밋
+바인딩과 크론을 옮기지 못해 2026-12-03 에 지웠습니다. 대시보드에 `worker.js` 를 붙여넣는 방법도
+다중 모듈 구조가 된 뒤로는 동작하지 않습니다.
 
 ---
 
