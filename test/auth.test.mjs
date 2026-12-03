@@ -1,0 +1,79 @@
+import { test, beforeEach, afterEach } from "node:test";
+import assert from "node:assert/strict";
+import { authenticate, _authCacheReset } from "../src/auth.js";
+
+const cfg = { projectId: "cpx-tracker", ownerUid: "OWNER" };
+const b64u = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+const token = (payload) => `${b64u({ alg: "RS256" })}.${b64u({ aud: "cpx-tracker", exp: Date.now() / 1000 + 3600, ...payload })}.sig`;
+const req = (t) => ({ headers: new Headers(t ? { Authorization: `Bearer ${t}` } : {}) });
+const resp = (status, body) => new Response(body === undefined ? null : JSON.stringify(body), { status });
+
+const realFetch = globalThis.fetch;
+let routes;
+beforeEach(() => {
+  _authCacheReset();
+  routes = {};
+  globalThis.fetch = async (url) => {
+    for (const [k, v] of Object.entries(routes)) if (String(url).includes(k)) return typeof v === "function" ? v() : v.clone();
+    throw new Error("unexpected fetch " + url);
+  };
+});
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
+
+test("토큰이 없으면 login_required", async () => {
+  assert.equal((await authenticate(req(), cfg)).error, "login_required");
+});
+
+test("aud 가 없거나 다르면 bad_token (Firestore 를 부르지 않는다)", async () => {
+  assert.equal((await authenticate(req(token({ sub: "u1", aud: undefined })), cfg)).error, "bad_token");
+  assert.equal((await authenticate(req(token({ sub: "u1", aud: "other" })), cfg)).error, "bad_token");
+});
+
+test("Firestore 가 401/403 이면 bad_token", async () => {
+  for (const s of [401, 403]) {
+    _authCacheReset();
+    routes = { "/users/": resp(s, {}) };
+    assert.equal((await authenticate(req(token({ sub: "OWNER" })), cfg)).error, "bad_token");
+  }
+});
+
+test("Firestore 가 5xx·429·네트워크 오류면 통과시키지 않는다 (관리자 uid 사칭 차단)", async () => {
+  for (const r of [resp(500, {}), resp(503, {}), resp(429, {}), () => { throw new TypeError("network"); }]) {
+    _authCacheReset();
+    routes = { "/users/": r, "/config/app": resp(404, {}) };
+    const out = await authenticate(req(token({ sub: "OWNER" })), cfg);
+    assert.deepEqual([out.error, out.status], ["auth_unavailable", 503]);
+  }
+});
+
+test("승인 설정을 읽지 못하면 미승인 계정은 막는다", async () => {
+  routes = { "/users/": resp(200, { fields: {} }), "/config/app": resp(500, {}) };
+  assert.equal((await authenticate(req(token({ sub: "u1" })), cfg)).error, "auth_unavailable");
+});
+
+test("정상: 승인된 계정, 새 계정(404), 승인제 꺼짐, 승인 필요", async () => {
+  routes = { "/users/": resp(200, { fields: { approved: { booleanValue: true } } }) };
+  assert.deepEqual(await authenticate(req(token({ sub: "u1" })), cfg), { uid: "u1", aiOff: false });
+
+  _authCacheReset();
+  routes = { "/users/": resp(404, {}), "/config/app": resp(404, {}) };
+  assert.deepEqual(await authenticate(req(token({ sub: "u2" })), cfg), { uid: "u2", aiOff: false });
+
+  _authCacheReset();
+  routes = { "/users/": resp(200, { fields: {} }), "/config/app": resp(200, { fields: { requireApproval: { booleanValue: true } } }) };
+  assert.equal((await authenticate(req(token({ sub: "u3" })), cfg)).error, "not_approved");
+
+  _authCacheReset();
+  routes = { "/users/": resp(200, { fields: { aiInterview: { booleanValue: false } } }) };
+  assert.deepEqual(await authenticate(req(token({ sub: "OWNER" })), cfg), { uid: "OWNER", aiOff: false });
+});
+
+test("실패 결과는 기억하지 않는다 — Firestore 가 돌아오면 바로 통과", async () => {
+  const t = token({ sub: "u1" });
+  routes = { "/users/": resp(503, {}) };
+  assert.equal((await authenticate(req(t), cfg)).error, "auth_unavailable");
+  routes = { "/users/": resp(200, { fields: { approved: { booleanValue: true } } }) };
+  assert.deepEqual(await authenticate(req(t), cfg), { uid: "u1", aiOff: false });
+});
