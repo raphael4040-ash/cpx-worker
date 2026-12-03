@@ -764,6 +764,24 @@ def fill_deep(node, slots):
 
 # ---------------------------------------------------------------- 조립
 
+def card_says_no_pmh(scenario, slots):
+    """카드 과거력(슬롯 채운 뒤) 가운데 "특이 병력 없음" 류 문장이 있는가."""
+    pmh = strip_directives(fill(scenario.get("pmh") or "", slots or {}))
+    segs = [x.strip() for x in re.split(r"(?<=[.。])\s+", pmh) if x.strip()]
+    return any(NONE_PMH_RE.match(re.sub(r"[.。]+$", "", x)) for x in segs)
+
+
+def illness_forced(person):
+    """카드 requiredRisk 로 들어온 지병인가 (그러면 "특이 병력 없음"이어도 남긴다)."""
+    ill = person.get("illness") or {}
+    return any(r in (ill.get("label"), ill.get("id")) for r in person.get("forcedRisk") or [])
+
+
+def no_illness(personas):
+    return next((x for x in personas["backgroundIllness"] if x["id"] == "none"),
+                {"id": "none", "label": "없음", "meds": [], "minAge": 0})
+
+
 def build(topic, data, scenario_id=None):
     personas = load(os.path.join(CASES, "personas.json"))
     pool = data["scenarios"]
@@ -797,6 +815,13 @@ def build(topic, data, scenario_id=None):
     # 본인이 답하지 못하는 아이의 ICE 를 아이 것으로 두면, 다섯 살의 생각이
     # "약만 좀 지어주면 될 것 같다" 가 된다. 그 생각은 데려온 보호자의 것이다.
     person["iceOwner"] = "보호자" if (guardian and not person.get("speaksForSelf")) else "환자"
+
+    # 카드가 과거력을 "특이 병력 없음"이라고 적었으면 인물의 배경질환(과 그 약)을 붙이지 않는다 — 카드가 우선이다.
+    # 붙이면 카페인 불안 환자가 우울증 약(SSRI)을, 임신 오조 환자가 갑상선 약을 먹는다고 답해 감별에 혼선을 줬다
+    # (2026-12-03 전체 카드 면담). 카드가 requiredRisk 로 요구한 지병은 그대로 둔다.
+    # 활력징후(고혈압이면 혈압 가산)를 뽑기 전에 바꿔야 한다. (src/sampleCase.js 와 같음)
+    if card_says_no_pmh(scenario, slots) and not illness_forced(person):
+        person["illness"] = no_illness(personas)
 
     problems = []
     validate(person, scenario, personas, problems)

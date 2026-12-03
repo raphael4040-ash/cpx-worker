@@ -128,6 +128,28 @@ function stripDirectives(text) {
   return kept.join(" ").trim();
 }
 
+/** 카드 과거력(슬롯 채운 뒤) 가운데 "특이 병력 없음" 류 문장이 있는가. 보호자 이야기("환자(어머니)는 …")는 해당 없음. */
+export function cardSaysNoPmh(scenario, slots) {
+  const pmh = stripDirectives(fill(scenario.pmh || "", slots || {}));
+  return pmh
+    .split(/(?<=[.。])\s+/)
+    .map((x) => x.trim().replace(/[.。]+$/, ""))
+    .some((x) => NONE_PMH_RE.test(x));
+}
+
+/** 카드 requiredRisk 로 들어온 지병인가 (그러면 "특이 병력 없음"이어도 남긴다). */
+function illnessForced(person) {
+  const ill = person.illness || {};
+  return (person.forcedRisk_raw || []).some((r) => {
+    const want = RISK_ALIAS[r] || r;
+    return want === ill.label || want === ill.id;
+  });
+}
+
+function noIllness(personas) {
+  return personas.backgroundIllness.find((x) => x.id === "none") || { id: "none", label: "없음", meds: [], minAge: 0 };
+}
+
 const RISK_ALIAS = {
   smoking: "흡연", "smoking:heavy": "흡연:heavy", alcohol: "음주",
   htn: "고혈압", dm: "당뇨병", dyslip: "이상지질혈증",
@@ -702,6 +724,12 @@ export function buildCase(topicFile, data, personas, scenarioId) {
     person.speaksForSelf = person.age >= 13 && scenario.informant?.speaksForSelf !== false;
   }
   person.iceOwner = guardian && !person.speaksForSelf ? "보호자" : "환자";
+
+  // 카드가 과거력을 "특이 병력 없음"이라고 적었으면 인물의 배경질환(과 그 약)을 붙이지 않는다 — 카드가 우선이다.
+  // 붙이면 카페인 불안 환자가 우울증 약(SSRI)을, 임신 오조 환자가 갑상선 약을 먹는다고 답해 감별에 혼선을 줬다
+  // (2026-12-03 전체 카드 면담). 카드가 requiredRisk 로 요구한 지병은 그대로 둔다.
+  // 활력징후(고혈압이면 혈압 가산)를 뽑기 전에 바꿔야 한다.
+  if (cardSaysNoPmh(scenario, slots) && !illnessForced(person)) person.illness = noIllness(personas);
 
   const problems = [];
   validate(person, scenario, personas, problems);

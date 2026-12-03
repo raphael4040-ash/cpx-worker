@@ -27,7 +27,8 @@
         "sex": "any",
         "requiredRisk": [],
         "requiredRiskMin": 0,
-        "forbidden": ["고혈압", "당뇨병", "이상지질혈증", "갑상선기능저하증", "통풍", "우울증"]
+        "forbidden": ["고혈압", "당뇨병", "이상지질혈증", "갑상선기능저하증", "통풍", "우울증"],
+        "alcohol": "notHeavy"
       },
       "occupationBias": [
         "retired",
@@ -253,7 +254,8 @@
         "sex": "any",
         "requiredRisk": [],
         "requiredRiskMin": 0,
-        "forbidden": ["고혈압", "당뇨병", "이상지질혈증", "갑상선기능저하증", "통풍", "우울증"]
+        "forbidden": ["고혈압", "당뇨병", "이상지질혈증", "갑상선기능저하증", "통풍", "우울증"],
+        "alcohol": "notHeavy"
       },
       "occupationBias": [
         "retired",
@@ -455,7 +457,8 @@
           "smoking"
         ],
         "requiredRiskMin": 1,
-        "forbidden": ["고혈압", "당뇨병", "이상지질혈증", "갑상선기능저하증", "통풍", "우울증"]
+        "forbidden": ["고혈압", "당뇨병", "이상지질혈증", "갑상선기능저하증", "통풍", "우울증"],
+        "alcohol": "notHeavy"
       },
       "occupationBias": [
         "retired",
@@ -680,7 +683,8 @@
         "sex": "any",
         "requiredRisk": [],
         "requiredRiskMin": 0,
-        "forbidden": ["고혈압", "당뇨병", "이상지질혈증", "갑상선기능저하증", "통풍", "우울증"]
+        "forbidden": ["고혈압", "당뇨병", "이상지질혈증", "갑상선기능저하증", "통풍", "우울증"],
+        "alcohol": "notHeavy"
       },
       "occupationBias": [
         "retired",
@@ -902,7 +906,8 @@
         "sex": "any",
         "requiredRisk": [],
         "requiredRiskMin": 0,
-        "forbidden": ["고혈압", "당뇨병", "이상지질혈증", "갑상선기능저하증", "통풍", "우울증"]
+        "forbidden": ["고혈압", "당뇨병", "이상지질혈증", "갑상선기능저하증", "통풍", "우울증"],
+        "alcohol": "notHeavy"
       },
       "occupationBias": [
         "office",

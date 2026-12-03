@@ -47,6 +47,8 @@ const SESSION_TTL_SEC = 3 * 60 * 60;
 const MAX_OUTPUT_TOKENS = 4096;
 const MAX_TURN_TOKENS = 512;
 const AI_CALL_TIMEOUT_MS = 40000;
+// Gemini 분당 한도(429)에 걸리면 이만큼, 그다음엔 두 배를 기다려 다시 부른다 (테스트는 env.GEMINI_RPM_BACKOFF_MS 로 줄인다).
+const GEMINI_RPM_BACKOFF_MS = 2000;
 const TURN_CALL_TIMEOUT_MS = 20000; // 문진·진찰 턴의 호출 상한 — 넘으면 한 번 다시 부른다
 // Gemini 폴백 — 무료 한도는 모델마다 다르고 바뀐다. 우리 쪽 상한은 사실상 풀어 두고(wrangler.toml 로 줄일 수 있다),
 // 실제 한도는 구글이 돌려주는 429(PerDay)로 알아낸다 — 그날은 `ai:gem:dead:{day}` 로 표시해 새 면담을 막는다.
@@ -408,23 +410,37 @@ export async function handleAiChat(request, env, cfg, cors) {
         return json({ error: "ai_busy", detail: msg.slice(0, 120) }, 503, cors);
       }
       if (gemini && isGeminiQuotaError(msg)) {
-        await saveCounters();
-        // 하루 한도가 찼으면 그날은 Gemini 로 새 면담을 시작하지 않고, Workers AI 에 여유가 있으면 이 면담을 거기서 이어간다.
-        // 분당 한도면 잠깐 뒤 다시 하면 되므로 503(클라이언트가 재시도)로 알린다.
-        if (isGeminiDayQuota(msg)) {
-          await kv.put(gemDeadKey, "1", { expirationTtl: 2 * 86400 });
-          if (pass === 0 && workersOk) {
+        // 분당 한도 — 여러 면담이 동시에 돌면 난다 (2026-12-03 면담 3개를 동시에 돌리자 42개 면담에서 503 이 201번).
+        // 예전에는 바로 503 을 돌려줬다. 이제 서버에서 잠깐씩 두 번 더 부르고, 그래도 막히면 Workers AI 에 여유가 있을 때
+        // 그쪽으로 이어간다. 그래도 안 되면 503(화면이 보낸 말을 입력창에 돌려준다).
+        if (!isGeminiDayQuota(msg)) {
+          console.warn(JSON.stringify({ evt: "gemini_rpm", sessionId: sessionId.slice(0, 8), phase, pass }));
+          if (pass < 2) {
+            await new Promise((r) => setTimeout(r, (Number(env.GEMINI_RPM_BACKOFF_MS) || GEMINI_RPM_BACKOFF_MS) * (pass + 1)));
+            continue;
+          }
+          await saveCounters();
+          if (pass === 2 && workersOk) {
             await switchTo(false);
             gemCalls = 0;
             continue;
           }
-          if (pass === 0 && (await orOk())) {
-            await switchTo(true, "openrouter");
-            continue;
-          }
-          return exhausted();
+          return json({ error: "ai_busy" }, 503, cors);
         }
-        return json({ error: "ai_busy" }, 503, cors);
+        await saveCounters();
+        // 하루 한도가 찼으면 그날은 Gemini 로 새 면담을 시작하지 않고, Workers AI 에 여유가 있으면 이 면담을 거기서 이어간다.
+        // (분당 한도로 몇 번 다시 부른 뒤에 하루 한도가 올 수도 있어 pass 0 만 보지 않는다. 그날 Gemini 를 닫으니 다시 오지 않는다.)
+        await kv.put(gemDeadKey, "1", { expirationTtl: 2 * 86400 });
+        if (pass < 4 && workersOk) {
+          await switchTo(false);
+          gemCalls = 0;
+          continue;
+        }
+        if (pass < 4 && (await orOk())) {
+          await switchTo(true, "openrouter");
+          continue;
+        }
+        return exhausted();
       }
       // 이 Worker 의 실행 지역에서는 구글이 Gemini 를 받아 주지 않는다 (2026-11-09 Workers AI 하루 한도가 찬 뒤 대체 경로가 이 오류로 계속 실패했다).
       // 그날은 Gemini 를 못 쓰는 것으로 표시해, 새 면담이 이 경로로 시작되지 않고 "한도 소진" 안내(내 키로 계속하기 포함)로 넘어가게 한다.
