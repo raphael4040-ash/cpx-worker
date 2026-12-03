@@ -163,6 +163,7 @@
         "childhoodPmh": ["어릴 때 폐렴으로 오래 입원한 적 있음", "어릴 때 결핵 치료를 받았다고 들음"],
         "clubbing": ["손톱 끝이 둥글게 부풀어 있다", "없다"]
       },
+      "pairedVariations": [["childhood", "childhoodPmh"]],
       "disclosure": {
         "spontaneous": ["가래에 피가 섞였다는 것", "가래가 원래 많다는 것"],
         "onlyIfAsked": ["여러 번 반복됐다는 것", "가래 양과 냄새", "어릴 때 폐 앓은 병력", "체중감소가 없다는 것"]

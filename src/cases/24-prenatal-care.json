@@ -802,7 +802,7 @@
       "dx": "조기진통 (임신 30~32주)",
       "constraints": {
         "ageRange": [
-          22,
+          25,
           36
         ],
         "sex": "female",

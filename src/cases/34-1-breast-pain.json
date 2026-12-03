@@ -385,7 +385,7 @@
         "reproHx": [{"text": "50세에 폐경했고 아이는 하나 낳았어요.", "minAge": 51}, {"text": "아직 생리는 해요. 아이는 둘 낳고 수유는 잘 못 했어요.", "maxAge": 52}, {"text": "48세에 폐경했고 출산 경험은 없어요.", "minAge": 49}],
         "mammo": ["10년 넘게 안 받았어요.", "한 번도 안 받아봤어요.", "5년쯤 전에 받고 안 받았어요."]
       },
-      "pairedVariations": [["fhx", "fhChart"], ["discharge", "dischargeFinding"]],
+      "pairedVariations": [["fhx", "fhChart"], ["discharge", "dischargeFinding"], ["nippleChange", "nippleFinding"]],
       "disclosure": {
         "spontaneous": ["가슴이 아프다는 것"],
         "onlyIfAsked": ["덩이가 만져지는 것", "피부가 끌려 들어가는 것", "유두 분비물", "겨드랑이 멍울", "체중감소", "가족력", "검진을 오래 안 받은 것"]

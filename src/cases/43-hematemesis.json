@@ -231,7 +231,7 @@
       "variations": {
         "onsetHours": [6, 10, 14], "severity": [3, 4], "episodes": [4, 5, 6],
         "trigger": ["과음한", "모임에서 폭음한", "술을 마시고 체한"],
-        "alcoholHx": ["어제 소주 두 병 넘게 마셨어요.", "모임에서 폭음했어요. 평소엔 주에 한두 번이요."]
+        "alcoholHx": ["어제 소주 두 병 넘게 마셨어요.", "{{alcoholSay}} 어제는 모임에서 폭음했어요."]
       },
       "disclosure": {
         "spontaneous": ["토하다가 피가 나왔다는 것"],

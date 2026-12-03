@@ -353,7 +353,7 @@
           "{{olderBro}}가 갑자기 돌아가셨어요."
         ]
       },
-      "pairedVariations": [["fhx", "fhChart"], ["meds", "medsChart"], ["episodes", "episodesChart"], ["situation", "situationSay"]],
+      "pairedVariations": [["fhx", "fhChart"], ["meds", "medsChart", "cardiacChart"], ["episodes", "episodesChart"], ["situation", "situationSay"]],
       "disclosure": {
         "spontaneous": [
           "쓰러졌다는 것"
