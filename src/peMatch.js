@@ -29,6 +29,9 @@ const SYNONYMS = [
   [/동공/, ["동공"]],
   // "젖혀 보세요"·"굽혀 보세요" 안의 "혀"는 혀가 아니다 — 손목·허리 진찰에 구강 소견이 나갔다(2026-11-29).
   [/입\s*안|입안|구강|(?<![가-힣])혀/, ["구강"]],
+  // "점막을 보겠습니다" — 탈수를 보는 구강 점막이다. 사전에 없어서 "피부 탄력과 점막을 보겠습니다"에 피부 탄력만 답하고
+  // 점막(카드의 "구강 점막: 약간 건조")이 조용히 빠졌다(2026-12-03 다뇨 면담). 질·자궁경부·코 점막은 아니다.
+  [/(?<!(?:질|자궁\s?경부|코|비강)\s?)점막/, ["구강", "점막"]],
   [/편도|목\s*안|인두|목구멍/, ["인두", "인후", "편도"]],
   [/청력|속삭임/, ["청력"]],
   [/림프절|멍울/, ["림프절"]],
@@ -79,6 +82,9 @@ const SYNONYMS = [
   [/귀\s*(?:안|속)|귀를?\s*(?:들여다|살펴|보겠|볼게|봐)|귓속|고막|이경/, ["이경검사", "고막"]],
   [/안저/, ["안저검사", "안저"]],
   [/유방|가슴\s*(덩이|멍울|촉진)/, ["유방"]],
+  // 앞가슴벽을 눌러 보는 것은 흉벽 압통이다. 사전에 없어서 "유방 시진과 촉진, 앞가슴벽을 눌러 보겠습니다"에서 빠졌다(2026-12-03).
+  // "갈비뼈 아래"(우상복부)는 흉벽이 아니라서 넣지 않는다.
+  [/흉벽|가슴\s*벽|앞가슴/, ["흉벽", "가슴벽"]],
   // 골반 진찰 — 소견 이름이 "골반 진찰(양손 진찰)" 처럼 괄호 안에 있어 낱말로 안 잡힌다. 이 말이 사전에 없으면 "자궁과 부속기를 촉진"이
   // "부속기"만 맞은 채 일부만 답해 자궁 소견이 조용히 사라졌다(2026-11-05). 사전에 두면 못 맞춘 부위로 보아 모델에 넘긴다.
   // 자궁저·자궁경부는 따로 쓰이는 소견 이름이라 뺀다.
@@ -212,6 +218,10 @@ export function matchFindings(text, findings) {
     );
     for (const k of [...matched]) {
       if (exact.includes(k) || actedParts.has(baseOf(k))) continue;
+      // 학생이 그 부위에 다른 동작도 했으면 그 동작의 칸은 남긴다 — "유방 시진과 촉진"에서 "유방 시진"이 이름 그대로 맞았다고
+      // "유방 촉진(우측)"까지 지워 시진만 답했다(2026-12-03 주기적 유방통 면담).
+      const kActs = keyTokens(k).filter((t) => ACTIONS.has(t));
+      if (kActs.some((t) => have.has(t) && !said.has(t))) continue;
       const parts = keyTokens(k).filter((t) => !ACTIONS.has(t) && t !== "압통");
       if (parts.length && parts.every((t) => said.has(t))) matched.delete(k);
     }
@@ -267,4 +277,100 @@ export function findingsReply(matches, vitals) {
       return `(${key}: ${t})`;
     })
     .join("\n");
+}
+
+// 활력징후를 재겠다는 말. 기립 혈압·양팔 혈압·안정 후 재측정은 카드에 따로 적힌 소견이라 여기서 잡지 않는다.
+const VITALS_WORDS = /활력\s*징후|바이탈|혈압|맥박|체온|호흡수|산소\s*포화도/g;
+// 재는 동작이 있어야 한다 — "혈압이 높으셔서 걱정이네요" 같은 말에 활력징후를 읽지 않는다.
+const VITALS_VERB = /재|잴|측정|확인|체크|볼게|보겠|봐|보고|부터/;
+const VITALS_SPECIAL = /기립|일어서|일어나|누워|양팔|양쪽\s*팔|반대|다시|재측정|안정\s*후|분\s*쉬|팔\s*혈압/;
+/** 이 말(한 마디)이 활력징후만 재겠다는 말인가 — 다른 진찰 부위가 섞여 있으면 아니다. */
+export function isVitalsAsk(text) {
+  const t = String(text || "");
+  if (!new RegExp(VITALS_WORDS.source).test(t) || VITALS_SPECIAL.test(t) || !VITALS_VERB.test(t)) return false;
+  return !conceptGroups(t.replace(VITALS_WORDS, " ")).some((g) => !g.every((w) => ACTIONS.has(w) || w === "압통"));
+}
+
+/**
+ * 한 번에 말한 진찰을 마디로 나눈다 ("…보겠습니다. 그리고 …촉진하겠습니다", "다리를 눌러 보고, 피부 탄력과 …").
+ * "유방 시진과 촉진"처럼 동작만 이어 붙인 말은 한 마디로 둔다 — 나누면 뒤쪽에 부위가 없다.
+ */
+export function examClauses(text) {
+  return String(text || "")
+    .split(/[.!?。]+\s*|\s*[,，]\s*|\s*(?:그리고|그다음|그\s*다음에?|다음으로|또)\s+|(?<=(?:보|하|재|듣|눌러|만져|두드려|봐)고)\s+/)
+    .map((c) => c.trim())
+    .filter((c) => c.length >= 2 && !/^(?:그리고|그럼|자|네)$/.test(c));
+}
+
+/**
+ * 진찰 단계에서 모델 없이 답할 수 있으면 그 답을, 아니면 null.
+ *   - "진찰" 신호, 또는 "활력징후 측정하겠습니다"처럼 활력징후만 재는 말 → 활력징후 숫자.
+ *     (모델이 "(활력징후 측정: 특이소견 없음)"이라고 숫자를 빼고 답한 일이 있었다 — 2026-12-03 다뇨 면담.)
+ *   - 여러 진찰을 한 번에 말했으면 마디마다 맞춰 보고, 모든 마디가 확실할 때만 모아서 답한다.
+ *     한 마디라도 애매하면 전체 문장으로 예전처럼 맞춰 보고(활력징후가 섞였으면 그것도 안 하고) 모델에 넘긴다.
+ */
+export function peLocalReply(text, pe) {
+  if (!pe) return null;
+  const t = String(text || "").trim();
+  if (/^진찰$/.test(t)) return vitalsReply(pe.vitals);
+  if (!t || ASKING.test(t)) return null;
+  const findings = pe.findings || {};
+  const clauses = examClauses(t);
+  const out = [];
+  const seen = new Set();
+  let vitalsAsked = false;
+  let allSure = clauses.length > 0;
+  for (const c of clauses) {
+    // 카드에 이름이 따로 있는 칸("체온·저체온 확인")이 먼저다 — 그 다음에 활력징후로 본다.
+    const hit = matchFindings(c, findings);
+    if (!hit && isVitalsAsk(c)) {
+      const v = vitalsReply(pe.vitals);
+      if (!v) { allSure = false; break; }
+      if (!vitalsAsked) out.push(v);
+      vitalsAsked = true;
+      continue;
+    }
+    if (!hit) { allSure = false; break; }
+    const fresh = hit.filter((h) => !seen.has(h.key));
+    fresh.forEach((h) => seen.add(h.key));
+    if (fresh.length) out.push(findingsReply(fresh, pe.vitals));
+  }
+  if (allSure && out.length && seen.size <= 6) return out.join("\n");
+  if (clauses.some(isVitalsAsk)) return null;
+  const hit = matchFindings(t, findings);
+  return hit ? findingsReply(hit, pe.vitals) : null;
+}
+
+/**
+ * 모델에 넘기는 진찰 턴에 붙일 한 줄. 여러 진찰을 한 문장에 묶어 말하면 모델이 앞의 하나만 답하거나
+ * (유방 시진·촉진·흉벽 중 시진만), 아까 낸 활력징후를 다시 읽었다(손 떨림·땀·갑상선 촉진에 활력징후만) — 2026-12-03 면담.
+ * 학생이 말한 진찰을 마디로 나열하고, 서버가 확실히 맞춘 소견은 그대로 넣게 한다.
+ */
+export function peTurnNote(text, pe) {
+  const t = String(text || "").trim();
+  if (!t || ASKING.test(t)) return "";
+  const clauses = examClauses(t);
+  const joined = /(?:과|와|및|이랑|랑|하고|이나|거나)\s+\S/.test(t);
+  if (clauses.length < 2 && !joined) return "";
+  const known = [];
+  const seen = new Set();
+  for (const c of clauses) {
+    const hit = matchFindings(c, (pe && pe.findings) || {});
+    if (!hit && isVitalsAsk(c)) {
+      const v = vitalsReply(pe && pe.vitals);
+      if (v && !known.includes(v)) known.push(v);
+      continue;
+    }
+    for (const h of hit || []) {
+      if (!seen.has(h.key)) { seen.add(h.key); known.push(findingsReply([h], pe && pe.vitals)); }
+    }
+  }
+  const list = clauses.length >= 2 ? clauses.map((c) => `「${c}」`).join(" ") : `「${t}」`;
+  return (
+    `[진찰 안내 — 학생에게 보이지 않음] 학생이 이번에 말한 진찰: ${list}. 말한 진찰(부위·동작)마다 소견을 괄호로 하나씩, 말한 순서대로 빠짐없이 쓴다. ` +
+    `한두 개만 답하고 나머지를 빼지 않는다. 활력징후는 학생이 이번에 재겠다고 말하지 않았으면 다시 쓰지 않는다. 소견 목록에 없는 진찰은 "(그 진찰: 특이소견 없음)"으로 쓴다.` +
+    // "골반 내진"은 소견 이름이 아니라서 모델이 자궁경부만 답하고 자궁·부속기 압통을 뺐다(2026-12-03 골반염 면담).
+    (/내진|골반\s*진찰|양손\s*진찰|쌍합/.test(t) ? " 골반 내진(양손 진찰)에는 자궁 촉진과 부속기(압통·종괴) 소견을 함께 쓴다." : "") +
+    (known.length ? ` 이미 확인된 소견(그대로 포함): ${known.join(" ")}` : "")
+  );
 }
