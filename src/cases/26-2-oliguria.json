@@ -250,7 +250,7 @@
     {
       "id": "ol-acute-retention",
       "dx": "콩팥후 급성콩팥손상 (전립선비대에 의한 급성 요폐)",
-      "constraints": { "ageRange": [65, 85], "sex": "male", "requiredRisk": [], "requiredRiskMin": 0, "forbidden": [] },
+      "constraints": { "ageRange": [65, 85], "sex": "male", "requiredRisk": [], "requiredRiskMin": 0, "forbidden": [], "alcohol": "drinker" },
       "occupationBias": ["retired", "farmer", "selfemp", "market", "driver", "construct"],
       "ice": {
         "ideas": ["나이 들어서 소변보는 힘이 약해진 것 같아요", "추운 데 있다가 그런가 싶어요"],

@@ -584,8 +584,9 @@
           "…그 일 이후로 학교에 못 가겠어요."
         ],
         "whenAgo": [
+          "3주쯤 전이요.",
           "한 달쯤 전이요.",
-          "몇 주 전이요."
+          "한 달 반쯤 전이요."
         ],
         "perpetrator": [
           "학교 선배예요.",
@@ -613,7 +614,7 @@
           "왼쪽 팔에 오래된 멍의 흔적이 희미하게 남아 있다"
         ]
       },
-      "pairedVariations": [["injury", "injuryFinding"]],
+      "pairedVariations": [["injury", "injuryFinding"], ["weeksAgo", "whenAgo"]],
       "disclosure": {
         "spontaneous": [
           "배가 아프다는 것",

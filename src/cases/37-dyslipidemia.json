@@ -81,12 +81,12 @@
         "fhChart": ["아버지 60세 심근경색, 스텐트 시술", "특이사항 없음"],
         "priorChart": ["작년 검진에서도 높았으나 지나침", "이번에 처음 지적받음"],
         "onsetWeeks": [2, 3, 4],
-        "tc": [246, 258, 271], "ldl": [162, 175, 188], "hdl": [38, 41, 44], "tg": [210, 245, 280],
+        "tc": [242, 265, 288], "ldl": [162, 175, 188], "hdl": [38, 41, 44], "tg": [210, 245, 280],
         "weightGain": [6, 8, 10], "waist": [94, 98, 102], "bmi": ["27.4", "28.1", "29.0"],
         "fhx": ["아버지가 예순에 심근경색으로 스텐트를 넣으셨어요.", "특별히 없어요."],
         "priorResult": ["작년 검진에도 높다고 나왔는데 그냥 넘겼어요.", "이번에 처음 들었어요."]
       },
-      "pairedVariations": [["fhx", "fhChart"], ["priorResult", "priorChart"]],
+      "pairedVariations": [["fhx", "fhChart"], ["priorResult", "priorChart"], ["tc", "ldl", "hdl", "tg"]],
       "disclosure": {
         "spontaneous": ["검진에서 콜레스테롤이 높다고 나왔다는 것"],
         "onlyIfAsked": ["구체적 수치", "작년에도 높았던 것", "가족력", "흡연", "체중 증가", "회식 빈도"]
@@ -171,7 +171,7 @@
         "corneaFinding": ["각막 가장자리에 흰 테가 보인다", "특이소견 없음"],
         "familyTested": ["형제는 검사해본 적 없어요.", "동생도 높다고 들었어요."]
       },
-      "pairedVariations": [["xanthoma", "tendonFinding", "eyelidFinding"], ["familyTested", "testedChart"]],
+      "pairedVariations": [["xanthoma", "tendonFinding", "eyelidFinding"], ["familyTested", "testedChart"], ["tc", "ldl"]],
       "disclosure": {
         "spontaneous": ["콜레스테롤이 높다는 것"],
         "onlyIfAsked": ["20대부터 높았던 것", "식단 조절 실패", "아버지의 조기 사망", "황색종", "가족 검사 여부"]
@@ -254,7 +254,7 @@
         "thyroidFinding": ["갑상선이 전체적으로 약간 커져 있고 단단하며 결절은 만져지지 않는다", "갑상선 크기는 정상이다"],
         "fhx": ["어머니가 갑상선약을 드세요.", "특별히 없어요."]
       },
-      "pairedVariations": [["fhx", "fhChart"], ["neck", "thyroidFinding"]],
+      "pairedVariations": [["fhx", "fhChart"], ["neck", "thyroidFinding"], ["tc", "ldl"]],
       "disclosure": {
         "spontaneous": ["콜레스테롤이 올랐다는 것"],
         "onlyIfAsked": ["피로·추위·변비·체중 증가", "작년과의 차이", "월경 변화", "가족력"]

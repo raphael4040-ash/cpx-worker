@@ -233,7 +233,7 @@
         "urineL": [3.5, 4], "intakeL": [4, 5],
         "stress": ["일이 많아지고 잠을 잘 못 자요.", "집안일로 걱정이 많았어요."]
       },
-      "pairedVariations": [["medsChart", "medsSay"]],
+      "pairedVariations": [["medsChart", "medsSay"], ["urineL", "intakeL"]],
       "disclosure": {
         "spontaneous": ["물을 많이 마시고 소변을 자주 본다는 것"],
         "onlyIfAsked": ["밤에는 깨지 않는다는 것", "체중 변화가 없다는 것", "스트레스와 시작 시점이 겹치는 것", "복용 중인 약", "입마름이 먼저라는 것"]
