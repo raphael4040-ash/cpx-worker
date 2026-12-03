@@ -48,7 +48,7 @@ Firestore 에 직접 씁니다.
 |---|---|
 | `GEMINI_API_KEY` | 2순위 운영자 Gemini. 없으면 이 단계를 건너뜁니다. |
 | `OPENROUTER_API_KEY` | 3순위 OpenRouter. 없으면 이 단계를 건너뜁니다. |
-| `KEY_ENCRYPTION_SECRET` | 계정별 키 보관(`/interview/ai/keys`) 암호화. 없으면 평문으로 저장됩니다. |
+| `KEY_ENCRYPTION_SECRET` | 계정별 키 보관(`/interview/ai/keys`) 암호화. 없으면 새 저장을 거부합니다(403 `save_disabled`, 2026-12-03부터). |
 
 **이 저장소는 공개이니 키·토큰을 `wrangler.toml` 이나 코드에 넣지 마세요.**
 `wrangler.toml` 의 `[vars]` 에 있는 `FIREBASE_PROJECT_ID`·`FIREBASE_API_KEY` 는 웹앱에도
