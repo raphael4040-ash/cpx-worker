@@ -851,7 +851,7 @@
       "dx": "자궁경부암 (혈성 분비물과 성교 후 출혈)",
       "constraints": {
         "ageRange": [
-          48,
+          52,
           65
         ],
         "sex": "female",

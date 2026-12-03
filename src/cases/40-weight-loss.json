@@ -850,10 +850,12 @@
           "많이 먹은 날은 몇 번 토한 적 있어요."
         ],
         "menses": [
+          "석 달째 안 해요.",
           "넉 달째 안 해요.",
           "반년쯤 안 하고 있어요."
         ]
       },
+      "pairedVariations": [["onsetMonths", "menses"]],
       "disclosure": {
         "spontaneous": [
           "가족이 걱정해서 왔다는 것"
