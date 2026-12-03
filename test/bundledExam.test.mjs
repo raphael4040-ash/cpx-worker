@@ -105,3 +105,21 @@ test("17 벤조: 술을 끊거나 줄인 적·술 금단 질문의 답이 따로
   const prompt = buildSystemPrompt(caseToPrompt(buildCase("17-substance-abuse", read("17-substance-abuse.json"), personas, "sub-benzo-ud")), { noPE: false, procedure: false, phase: "history" });
   assert.match(prompt, /술을 줄이거나 끊어 본 적/);
 });
+
+test("34-1 흉벽통: 유방을 들어 올리고 흉벽을 누르면 들어 올린 상태의 압통을 답하고, 유방 촉진 정상 소견을 대신 주지 않는다", () => {
+  const pe = peOf("34-1-breast-pain", "bp-chestwall");
+  for (const q of ["유방을 들어 올리고 흉벽을 눌러 보겠습니다.", "유방을 들어 올리고 흉벽 누르기 하겠습니다."]) {
+    const k = keysOf(peLocalReply(q, pe));
+    assert.ok(k.includes("유방 조직을 들어올린 상태의 압통"), `${q}: ${k}`);
+    assert.ok(!k.some((x) => /^유방 촉진/.test(x || "")), `${q}: ${k}`);
+  }
+  assert.match(peLocalReply("활력징후 확인하겠습니다.", pe), /^\(혈압 \d+/);
+});
+
+test("지남력 질문에는 오늘 날짜(한국 시간)를 알려 주고, 다른 말에는 붙이지 않는다", async () => {
+  const { orientationNote } = await import("../src/peMatch.js");
+  const now = Date.UTC(2026, 11, 2, 16, 30); // 한국 시간 12월 3일 01:30
+  assert.match(orientationNote("오늘이 몇 년 몇 월 며칠인가요?", now), /2026년 12월 3일 목요일/);
+  assert.match(orientationNote("여기가 어디인지 아세요?", now), /병원 진료실/);
+  assert.equal(orientationNote("배를 눌러 보겠습니다.", now), "");
+});

@@ -30,7 +30,7 @@ import { rollupMissing, daySummary, compact, isDay } from "./usageDaily.js";
 import { auditEval } from "./evalAudit.js";
 import { openrouterConfigured, openrouterModel, callOpenRouter, isOpenRouterDead, isOpenRouterBusy, probeOpenRouter } from "./openrouterBackend.js";
 import { misconductReply, sanitizeForEval, rudeNote, evalNote, withNote, nextMisconductState } from "./misconduct.js";
-import { peLocalReply, peTurnNote } from "./peMatch.js";
+import { peLocalReply, peTurnNote, orientationNote } from "./peMatch.js";
 import { sanitizeMessages, neuronsFor, tokenCounts, extractReply, withTurnReminder, phaseFor, looksLikeEvaluation, withNotYetEvalNote, FEEDBACK_SYSTEM, feedbackOnlyMessages, insertFeedback, isOpeningTurn, isGreetingTurn, GREETING_REPLIES, isPeActionTurn, missingPeNarration, withPeNarratorNote, wrapExamGuide, isClosingTurn, CLOSING_REPLIES, promptPhaseFor, withTimeout, isCapacityError, parseUserLimit, validUid, MAX_USER_LIMIT, isUnlimitedUser } from "./aiLimits.js";
 
 // 한국어 환자 연기 품질·뉴런 단가를 같이 보고 고른 기본값. wrangler.toml 의 AI_MODEL 로 바꾼다.
@@ -331,7 +331,7 @@ export async function handleAiChat(request, env, cfg, cors) {
     const talk = phase === "eval" ? sanitizeForEval(messages) : messages;
     // 진찰 턴에 여러 진찰을 묶어 말했으면 마디 목록과 이미 맞춘 소견을 붙여 일부만 답하지 않게 한다 (peMatch.js peTurnNote).
     const peNote = phase === "pe" && session.pe ? peTurnNote(messages[messages.length - 1].text, session.pe) : "";
-    const note = phase === "eval" ? evalNote(messages, session.misconduct) : [rudeNote(messages), peNote].filter(Boolean).join("\n");
+    const note = phase === "eval" ? evalNote(messages, session.misconduct) : [rudeNote(messages), peNote, orientationNote(messages[messages.length - 1].text, now)].filter(Boolean).join("\n");
     const turn = withNote(withTurnReminder(talk, systemPrompt), note);
     let result = await run(turn);
     reply = extractReply(result);
