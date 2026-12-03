@@ -778,7 +778,6 @@
       "variations": {
         "onsetHours": [
           12,
-          18,
           24
         ],
         "severity": [
@@ -795,6 +794,7 @@
           "아침에 한잔하면 손이 잡혀요."
         ]
       },
+      "pairedVariations": [["lastDrink", "onsetHours"]],
       "disclosure": {
         "spontaneous": [
           "아침마다 손이 떨린다는 것"

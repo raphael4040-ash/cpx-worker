@@ -161,6 +161,7 @@
           97
         ]
       },
+      "pairedVariations": [["postSbp", "postDbp"]],
       "disclosure": {
         "spontaneous": [
           "환자가 쓰러져 있고 움직이지 않는다는 것"
