@@ -734,6 +734,7 @@
     "직업·성격·건강정보·ICE·배경질환·흡연·음주를 뽑고, _validation 을 통과할 때까지 위반 항목만 다시 뽑는다.",
     "constraints.requiredRisk 에 있는 항목은 추첨 결과를 덮어쓴다. requiredRiskMin 개수만큼 반드시 포함시킨다.",
     "constraints.forbidden 에 해당하는 배경질환·약물은 뽑지 않는다.",
+    "카드 pmh 에 '특이 병력 없음' 류 문장이 있으면 배경질환은 '없음'으로 둔다(카드 우선). requiredRisk 로 요구한 지병만 예외.",
     "personality 와 healthLiteracy 가 PPI 20점의 난이도를 만든다. 진단과 무관하게 자유롭게 뽑되 _incompatible 만 피한다.",
     "iceStyle 은 시나리오의 iceHint 가 있으면 그것을 우선한다.",
     "직업은 시나리오의 occupationBias 가 있으면 그 목록에서 60% 확률로 뽑는다."
