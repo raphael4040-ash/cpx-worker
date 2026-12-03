@@ -571,7 +571,7 @@ export async function handleAiHandoff(request, env, cfg, cors) {
 /**
  * POST /interview/ai/keys — 계정별 AI 키 보관 (면담 탭의 "내 계정에 키 저장").
  *   {action:"get"}                                  → {aiKeys, aiModels, aiProvider} (저장된 게 없으면 {})
- *   {action:"put", aiKeys, aiModels, aiProvider}    → {ok:true}
+ *   {action:"put", aiKeys, aiModels, aiProvider}    → {ok:true} (KEY_ENCRYPTION_SECRET 이 없으면 403 save_disabled)
  *   {action:"delete"}                               → {ok:true}
  * 본인 토큰으로만 본인 것을 읽고 쓴다. 관리자도 다른 사람의 키를 이 경로로는 못 읽는다(uid 가 토큰에서 나온다).
  * 검증·암호화는 aiKeyStore.js (KEY_ENCRYPTION_SECRET 이 있으면 암호화).
@@ -610,6 +610,10 @@ export async function handleAiKeys(request, env, cfg, cors) {
     return json({ ok: true }, 200, cors);
   }
   if (body?.action === "put") {
+    // 2026-12-03: 암호화 비밀값(KEY_ENCRYPTION_SECRET)이 없으면 새로 저장하지 않는다 — 평문으로 남지 않게.
+    // 비밀값을 넣으면 코드 변경 없이 다시 켜진다(사이트 docs/interview.js 의 CLOUD_SAVE_ENABLED 도 함께 켤 것).
+    // 이미 저장된 것의 get·delete 는 그대로 둔다(본인이 지울 수 있게).
+    if (!env.KEY_ENCRYPTION_SECRET) return json({ error: "save_disabled" }, 403, cors);
     const data = normalizePut(body);
     if (!data) return json({ error: "bad_keys" }, 400, cors);
     // 저장된 내용과 같으면 다시 쓰지 않는다 — KV 쓰기(하루 1,000회)를 아낀다. 읽기는 넉넉하다.

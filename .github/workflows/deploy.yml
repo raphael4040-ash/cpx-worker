@@ -49,6 +49,13 @@ jobs:
             echo "::warning::비밀값 목록을 읽지 못했습니다 (토큰 권한 확인)"; exit 0
           fi
           echo "등록된 비밀값 $(printf '%s\n' "$names" | grep -c .)개 (이름은 출력하지 않음)"
+          # 계정에 저장된 AI 키가 몇 건인지(개수만, 값은 읽지 않는다). 평문(p1:)·암호화(e1:)·키 없는 행을 나눠 센다.
+          q="SELECT COUNT(*) AS n, SUM(value LIKE 'p1:%') AS plain, SUM(value LIKE 'e1:%') AS enc, SUM(value LIKE 'p1:%\"aiKeys\":{}%') AS plain_empty FROM kv WHERE key LIKE 'aikeys:%' AND (expires_at IS NULL OR expires_at > unixepoch())"
+          if c=$(npx --yes wrangler@4.170.0 d1 execute cpx-store --remote --json --command "$q" | jq -c '.[0].results[0]'); then
+            echo "계정에 저장된 AI 키 행: $c"
+          else
+            echo "::warning::저장된 키 개수를 읽지 못했습니다 (토큰의 D1 권한 확인)"
+          fi
           for s in KEY_ENCRYPTION_SECRET; do
             if printf '%s\n' "$names" | grep -qx "$s"; then echo "$s: 설정됨"; else echo "::warning::$s 가 설정돼 있지 않습니다 (README 시크릿 표 참고)"; fi
           done
