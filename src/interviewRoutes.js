@@ -66,11 +66,11 @@ export function prepareInterview(body, { admin = false } = {}) {
   if (!resolved) {
     return { error: { error: "unknown_topic", hint: "topics.js 의 표기와 일치해야 합니다" }, status: 400 };
   }
-  if (resolved._procedureCase || resolved._noPhysicalExam) {
-    // 술기 카드(situation·expectedSequence·distractors)와 "나쁜 소식 전하기"
-    // (awareness·news·reactionStages)는 일반 hpi/redFlags/pe 스키마와 전혀 달라서
+  if (resolved._procedureCase) {
+    // 술기 카드(situation·expectedSequence·distractors)는 일반 hpi/redFlags/pe 스키마와 전혀 달라서
     // 이 프롬프트 빌더가 아직 다루지 않는다. 지금은 Claude Code 플러그인 전용으로
     // 남겨두고, 웹 면담에서는 명시적으로 막는다.
+    // "나쁜 소식 전하기"(_noPhysicalExam, awareness·news·reaction)는 2026-12-03 부터 웹 면담에서 받는다 (interviewPrompt.js badNewsLines).
     return { error: { error: "topic_not_supported", hint: "이 케이스는 아직 웹 면담에서 지원하지 않습니다" }, status: 400 };
   }
 
@@ -92,7 +92,7 @@ export function prepareInterview(body, { admin = false } = {}) {
     topic: resolvedCase.topic,
     prompt: (phase) => buildSystemPrompt(resolvedCase, { ...flags, phase }),
     // 진찰 단계를 모델 없이 답할 때 쓴다 (aiRoutes.js · peMatch.js).
-    pe: { vitals: (resolvedCase.pe || {}).vitals || null, findings: (resolvedCase.pe || {}).findings || null },
+    pe: { vitals: (resolvedCase.pe || {}).vitals || null, findings: (resolvedCase.pe || {}).findings || null, ...(flags.noPE ? { noPE: true } : {}) },
     // 첫 대사 후보 — 내원 이유를 처음 물었을 때 모델 없이 쓴다 (aiLimits.js isOpeningTurn).
     openings: Array.isArray((resolvedCase.scenario || {}).opening) ? resolvedCase.scenario.opening : [],
     // 정형 문진 질문(이름·나이·직업·술·담배·약 알레르기)을 모델 없이 답할 때 쓴다 (historyMatch.js).
@@ -119,8 +119,8 @@ export function listScenarios(topic) {
 function resolveTopic(input) {
   const topics = indexData.topics;
   if (!input) {
-    // 술기 카드·나쁜 소식 전하기는 무작위 풀에서도 뺀다 (아래 topic_not_supported 안내 참고).
-    const keys = Object.keys(topics).filter((k) => !topics[k]._procedureCase && !topics[k]._noPhysicalExam);
+    // 술기 카드는 무작위 풀에서도 뺀다 (위 topic_not_supported 안내 참고).
+    const keys = Object.keys(topics).filter((k) => !topics[k]._procedureCase);
     const name = keys[Math.floor(Math.random() * keys.length)];
     return { topicName: name, ...topics[name] };
   }

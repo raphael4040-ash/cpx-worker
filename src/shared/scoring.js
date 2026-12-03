@@ -186,13 +186,31 @@ export function missedRequired(record) {
   return noteOf(record && record.missedRequired).slice(0, 200);
 }
 
+// "나쁜 소식 전하기"(12)는 신체진찰이 없고(II 는 해당없음·만점), 공통 칸 몇 개를 SPIKES 항목으로 바꿔 채점한다
+// (cpx-worker refs/checklists/12-breaking-bad-news.md: A+B→hpi, C→redflag, D 시나리오별 핵심 내용→pmh, E 마무리→safety).
+const BAD_NEWS_TOPICS = new Set(["나쁜 소식 전하기"]);
+const PE_KEYS = ["consent", "vitals", "pe1", "pe2"];
+const isBadNews = (record) => BAD_NEWS_TOPICS.has(String((record && record.topic) || "").trim());
+
 export function reconcileRecord(record) {
   const changes = [];
   if (!record || typeof record !== "object") return changes;
+  const badNews = isBadNews(record);
+  if (badNews && record.marks) {
+    // 진찰이 없는 주제 — 모델이 X 로 적어도 해당없음(만점)으로 둔다.
+    for (const k of PE_KEYS) {
+      const from = normMark(record.marks[k]);
+      if (from === "N") continue;
+      record.marks[k] = "N";
+      if (from) changes.push({ key: k, label: SECTIONS.flatMap((s) => s.items).find(([x]) => x === k)?.[1] || k, from, to: "N", reason: "신체진찰이 없는 주제라 해당없음(만점)" });
+    }
+  }
   const missed = noteOf(record.missedRequired);
-  if (missed && record.marks && normMark(record.marks.safety) === "O") {
-    record.marks.safety = "△";
-    changes.push({ label: "Safety Netting", from: "O", to: "△", reason: `빠지거나 어긋난 필수 검사: ${missed.slice(0, 120)}` });
+  // 빠진 필수 내용은 보통 Safety Netting(검사 계획) 칸이지만, 나쁜 소식 전하기는 '다음 단계 설명'(D)이 pmh 칸이다.
+  const missedKey = badNews ? "pmh" : "safety";
+  if (missed && record.marks && normMark(record.marks[missedKey]) === "O") {
+    record.marks[missedKey] = "△";
+    changes.push({ label: badNews ? "과거력·약물력·가족력·사회력" : "Safety Netting", from: "O", to: "△", reason: `빠지거나 어긋난 필수 ${badNews ? "내용" : "검사"}: ${missed.slice(0, 120)}` });
   }
   const why = noteOf(record.fatalReason);
   record.fatalReason = why;
@@ -341,8 +359,10 @@ export function auditMarks(record, history, opts = {}) {
     .filter((t) => !CUE.test(t))
     .filter((t) => /\?|요\s*$|까\s*$|세요|나요|어요|에요/.test(t.trim()))
     .filter((t) => !/^(안녕하세요|안녕하십니까)[.!,\s]*$/.test(t.trim()));
-  if (historyQs.length <= 3) cap("hpi", "X", `진찰 전 문진 질문이 ${historyQs.length}개뿐`);
-  else if (historyQs.length <= 5) cap("hpi", "△", `진찰 전 문진 질문이 ${historyQs.length}개`);
+  // 나쁜 소식 전하기의 hpi 칸은 증상 문진이 아니라 준비·인식 확인과 소식 전달이라 질문 수로 보지 않는다.
+  const badNews = isBadNews(record);
+  if (!badNews && historyQs.length <= 3) cap("hpi", "X", `진찰 전 문진 질문이 ${historyQs.length}개뿐`);
+  else if (!badNews && historyQs.length <= 5) cap("hpi", "△", `진찰 전 문진 질문이 ${historyQs.length}개`);
 
   const ice = [["생각(원인)", CHECKS.iceIdea], ["걱정", CHECKS.iceConcern], ["기대", CHECKS.iceExpect]];
   const missingIce = ice.filter(([, re]) => !any(re)).map(([n]) => n);
@@ -377,11 +397,12 @@ export function auditMarks(record, history, opts = {}) {
   const closingTurns = peStart >= 0
     ? turns.slice(Math.max(peStart, lastAct) + 1).filter((t) => !CUE.test(t)).map((t) => t.replace(/\([^)]*\)/g, " "))
     : said.slice(-3);
-  if (!any(CHECKS.feasible, closingTurns)) cap("safety", "△", "검사·치료 계획을 지금 받을 수 있는지 확인하는 발화 없음");
+  if (!badNews && !any(CHECKS.feasible, closingTurns)) cap("safety", "△", "검사·치료 계획을 지금 받을 수 있는지 확인하는 발화 없음");
   if (!any(CHECKS.closing, said.slice(-3))) cap("closing", "X", "끝인사 없음");
 
   // 과거력·약물력·가족력·사회력을 하나도 묻지 않았다면 O 일 수 없다.
-  if (!any(CHECKS.pmh)) cap("pmh", "X", "과거력·약물력·가족력·사회력 질문 없음");
+  // 나쁜 소식 전하기의 pmh 칸은 시나리오별 다음 단계 설명(D)이라 병력 질문으로 보지 않는다.
+  if (!badNews && !any(CHECKS.pmh)) cap("pmh", "X", "과거력·약물력·가족력·사회력 질문 없음");
 
   // 진찰 동작 — 신호어("진찰")만 있고 동작을 말하지 않았으면 핵심 수기는 X (평가 프롬프트의 규칙과 같다).
   if (peStart < 0) {

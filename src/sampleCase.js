@@ -724,6 +724,8 @@ export function buildCase(topicFile, data, personas, scenarioId) {
     // _peRules 는 시나리오가 아니라 카드 파일(주호소) 최상위에 있다 — 조합기가 손대지
     // 않는 필드라 원본 그대로 들고 다닌다 (SKILL.md 도 이걸 시나리오 밖에서 읽는다).
     peRules: data._peRules || null,
+    // "나쁜 소식 전하기"(12)는 진찰 대신 학생의 전달 방식에 따라 반응이 달라진다 — 그 공통 규칙도 카드 최상위에 있다.
+    reactionRules: data._reactionRules || null,
   };
 }
 
@@ -820,7 +822,7 @@ export function caseToPrompt(kase) {
   return {
     topic: kase.topic, topicFile: kase.topicFile,
     scenarioId: s.id, dx: s.dx || s.situation,
-    person, scenario: filled, pe: peFilled, peRules: kase.peRules,
+    person, scenario: filled, pe: peFilled, peRules: kase.peRules, reactionRules: kase.reactionRules || null,
     rolledProbabilistic: (kase.rolled || []).map(([finding, detected, p2]) => ({ finding, detected, p: p2 })),
     problems: kase.problems,
   };

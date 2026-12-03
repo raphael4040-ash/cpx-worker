@@ -39,7 +39,7 @@ function personBlock(resolved) {
   return lines.filter(Boolean).join("\n");
 }
 
-function scenarioBlock(resolved) {
+function scenarioBlock(resolved, opts = {}) {
   const s = resolved.scenario;
   const lines = [`진단(내부 전용, 절대 비공개): ${resolved.dx}`];
   // 학생이 인사만 하면 모델이 후보 둘을 이어 붙여 "끊었다가 다시 피우게 됐어요. 숨이 차서 왔는데
@@ -90,7 +90,55 @@ function scenarioBlock(resolved) {
     lines.push(`반드시 물어야 나오는 것(onlyIfAsked): ${(s.disclosure.onlyIfAsked || []).join(", ")}`);
   }
   if (s._spBehavior) lines.push(`연기 지시(_spBehavior, 행동으로만 옮길 것 — 그대로 읽지 않음): ${s._spBehavior}`);
+  if (s.news) lines.push(...badNewsLines(resolved, opts));
   return lines.join("\n");
+}
+
+/**
+ * "나쁜 소식 전하기"(12) 카드 — 증상 대신 환자가 아는 것·모르는 것, 의사가 전할 소식, 전달 방식에 따른 반응이 있다.
+ * 예전에는 이 칸들이 프롬프트에 빠져 웹 면담에서 이 주제를 막아 두었다(2026-12-03 열었다).
+ * 꼭 전할 것·하면 안 될 말·다뤄야 할 항목은 의사 쪽 기준이라 평가 프롬프트에만 넣는다.
+ */
+function badNewsLines(resolved, { withEval = false } = {}) {
+  const s = resolved.scenario;
+  const out = [];
+  const list = (v) => (Array.isArray(v) ? v.join(", ") : String(v || ""));
+  if (s._role) out.push(`면담 대상: ${s._role} 아래 "환자"는 이 사람으로 읽는다.`);
+  if (s.context && typeof s.context === "object") {
+    out.push("상황(context):");
+    for (const [k, v] of Object.entries(s.context)) if (v) out.push(`  ${k}: ${v}`);
+  }
+  if (s.companion && !(s.context && s.context["동행"] === s.companion)) out.push(`동행: ${s.companion}`);
+  if (s.awareness) {
+    const a = s.awareness;
+    out.push(`이미 알고 있는 것(물으면 자기 말로 답함): ${list(a.knows)}`);
+    out.push(`아직 모르는 것(의사가 말해 주기 전에는 모른다 — 짐작해서 먼저 말하지 않음): ${list(a.doesNotKnow)}`);
+    if (a["속마음"]) out.push(`속마음(태도로만 드러냄): ${a["속마음"]}`);
+  }
+  out.push(
+    `의사가 전할 소식(내부 전용 — 학생이 말하기 전에는 이 내용을 입에 올리거나 넘겨짚지 않는다): ${s.news.content}`
+  );
+  if (Array.isArray(s.reactionStages) && s.reactionStages.length) {
+    out.push(`소식을 들은 뒤 반응 단계(이 순서로 천천히 옮겨 간다): ${s.reactionStages.join(" → ")}`);
+  }
+  if (s.reaction && typeof s.reaction === "object") {
+    out.push("학생의 전달 방식에 따른 반응(감정과 내용만 고정, 문장은 구어체로 바꿔 말함):");
+    for (const [k, v] of Object.entries(s.reaction)) out.push(`  ${k}: ${v}`);
+  }
+  if (Array.isArray(s.questionsPatientAsks) && s.questionsPatientAsks.length) {
+    out.push(`소식을 들은 뒤 적당한 때 한 번에 하나씩 묻는 질문: ${s.questionsPatientAsks.join(" / ")}`);
+  }
+  const rr = resolved.reactionRules;
+  if (rr && typeof rr === "object") {
+    out.push("반응 규칙:");
+    for (const [k, v] of Object.entries(rr)) out.push(`  ${k}: ${v}`);
+  }
+  if (withEval) {
+    if (Array.isArray(s.news.mustConvey)) out.push(`(평가용) 꼭 전해야 할 것: ${s.news.mustConvey.join(" / ")}`);
+    if (Array.isArray(s.news.mustNotSay)) out.push(`(평가용) 하면 안 되는 말: ${s.news.mustNotSay.join(" / ")}`);
+    if (Array.isArray(s.counselingTargets)) out.push(`(평가용) 다뤄야 할 항목: ${s.counselingTargets.join(" / ")}`);
+  }
+  return out;
 }
 
 function peBlock(resolved) {
@@ -164,6 +212,7 @@ const MARK_GUIDE =
 function topicChecklistBlock(resolved) {
   const text = TOPIC_CHECKLISTS[resolved && resolved.topicFile];
   if (!text) return "";
+  if (resolved.scenario && resolved.scenario.news) return badNewsChecklistBlock(text);
   return `
 === 이 주제의 세부 기준 ===
 위 공통 채점표의 칸과 marks 키는 그대로 쓰고, 아래는 이 주제에서 각 칸을 무엇으로 판정할지다.
@@ -173,6 +222,31 @@ function topicChecklistBlock(resolved) {
 - '미흡' 항목은 하나씩 대화와 대조한다. 하나라도 해당하면 fatal 을 true 로 하고 개선점 첫 줄에 이유를 쓴다.
   개선점에 '미흡' 항목의 내용(예: 해야 했던 응급 조치·약 재개를 하지 않음)을 지적했다면 그것은 해당한 것이다 — fatal 도 true 여야 한다.
 - cpx-record 의 missedRequired 에는 학생 계획에서 빠지거나 어긋난 '필수' 검사·조치를, fatalReason 에는 해당한 '미흡' 항목을 쓴다. 없으면 빈 문자열.
+
+${text}
+`;
+}
+
+/**
+ * "나쁜 소식 전하기"(12) 채점 — 공통 배점표의 칸 몇 개를 SPIKES 항목으로 바꿔 쓴다(refs/checklists/12-breaking-bad-news.md).
+ * marks 키와 배점은 그대로라 기록판 점수 계산(scoring.js)은 바꾸지 않는다: A+B(20)→hpi, C(10)→redflag, D(12)→pmh, E(7)→safety.
+ * 신체진찰이 없어 II 는 모두 N(해당없음, 만점)이다.
+ */
+function badNewsChecklistBlock(text) {
+  return `
+=== 이 주제의 세부 기준 (나쁜 소식 전하기) ===
+이 주제는 증상 문진이 아니라 나쁜 소식을 전하는 면담이다. 공통 채점표의 칸과 marks 키는 그대로 쓰되, 아래 칸은 이 표로 판정한다.
+- hpi(주호소&현병력, 20) → 아래 A. 준비와 인식 확인 + B. 소식 전달
+- redflag(Red Flag/감별진단, 10) → 아래 C. 감정 반응
+- pmh(과거력·약물력·가족력·사회력, 12) → 아래 D. 시나리오별 핵심 내용 (과거력·약물력을 묻지 않았다고 깎지 않는다)
+- safety(Safety Netting, 7) → 아래 E. 마무리 (악화 시 대처·검사를 받을 수 있는지 확인은 요구하지 않는다)
+- intro·ice 와 III. PPI 는 공통 채점표 그대로다. 소식을 전하기 전에 병명부터 꺼내거나 감정을 받기 전에 치료 설명으로 넘어갔으면 order(질문 순서)에 반영한다.
+- II. 신체진찰은 이 주제에 없다. consent·vitals·pe1·pe2 는 모두 "N" 으로 적는다(만점 처리).
+- 아래 채점 원칙의 "자주 틀리는 판정" 가운데 주호소&현병력·Red Flag·과거력·Safety Netting·요약의 진찰 결과 부분은 이 주제에 쓰지 않고 이 표로 판정한다.
+- 시나리오에 맞는 내용만 인정한다. 케이스 설정의 "(평가용) 꼭 전해야 할 것·하면 안 되는 말"과 대조한다.
+- 면담 대상이 보호자인 시나리오는 "환자"를 "보호자"로 읽는다.
+- missedRequired 에는 D 의 '다음 단계' 가운데 빠지거나 사실과 어긋난 것을 쓴다(없으면 빈 문자열). 비어 있지 않으면 pmh 는 O 가 아니다.
+- '미흡' 항목은 하나씩 대화와 대조한다. 하나라도 해당하면 fatal 을 true 로 하고 fatalReason 과 개선점 첫 줄에 이유를 쓴다.
 
 ${text}
 `;
@@ -207,7 +281,7 @@ export function buildSystemPrompt(resolved, flags = {}) {
 ${personBlock(resolved)}
 
 --- 시나리오 ---
-${scenarioBlock(resolved)}
+${scenarioBlock(resolved, { withEval })}
 
 ${withPE ? `--- 신체진찰 소견 ---
 ${peBlock(resolved)}
@@ -349,9 +423,9 @@ ${topicChecklistBlock(resolved)}
 \`\`\`
 
 marks 키: ${MARK_GUIDE}
-"O|△|X|N" 자리에는 그중 하나만 쓴다. 신체진찰을 안 했으면 II 항목은 모두 X, 핵심 수기가 1개뿐인 케이스는 pe2 를 N 으로 둔다.
+"O|△|X|N" 자리에는 그중 하나만 쓴다. ${noPE ? "이 케이스는 신체진찰이 없으므로 II 항목(consent·vitals·pe1·pe2)은 모두 N 으로 둔다." : "신체진찰을 안 했으면 II 항목은 모두 X, 핵심 수기가 1개뿐인 케이스는 pe2 를 N 으로 둔다."}
 fatal 은 환자에게 즉각 위해가 될 수 있는 수행·누락이 있었을 때만 true. fatalReason 에는 해당한 '미흡' 기준과 학생이 한 일(또는 빠뜨린 일)을 한 줄로 쓰고, 해당이 없으면 빈 문자열로 둔다 — fatalReason 이 비어 있지 않으면 fatal 은 true 다.
-missedRequired 는 "이 주제의 세부 기준"이 있을 때 '필수' 검사·조치 가운데 학생이 말하지 않았거나 어긋나게 말한 것을 쓴다(없으면 빈 문자열). 비어 있지 않으면 safety 는 O 가 아니다. 이 블록은 "평가"를 수행했을 때만 출력한다.
+missedRequired 는 "이 주제의 세부 기준"이 있을 때 '필수' 검사·조치 가운데 학생이 말하지 않았거나 어긋나게 말한 것을 쓴다(없으면 빈 문자열). 비어 있지 않으면 ${resolved.scenario && resolved.scenario.news ? "pmh" : "safety"} 는 O 가 아니다. 이 블록은 "평가"를 수행했을 때만 출력한다.
 ` : ""}
 굵은 글씨(**)는 쓰지 않는다. 환자는 성격대로 자연스러운 구어체로, 진찰 소견은 담백한 보고 톤으로 말한다.${withEval ? " 평가는 CPX 채점표처럼 구조적으로 쓴다." : ""}`;
   // 평가 단계만 쓰는 프롬프트("eval")에는 환자 연기 규칙과 진찰 서술 규칙이 필요 없다 — 평가 턴에서는 연기를 끝내고

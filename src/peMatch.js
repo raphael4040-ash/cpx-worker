@@ -317,9 +317,14 @@ export function examClauses(text) {
  *   - 여러 진찰을 한 번에 말했으면 마디마다 맞춰 보고, 모든 마디가 확실할 때만 모아서 답한다.
  *     한 마디라도 애매하면 전체 문장으로 예전처럼 맞춰 보고(활력징후가 섞였으면 그것도 안 하고) 모델에 넘긴다.
  */
+/** 신체진찰이 없는 카드("나쁜 소식 전하기")에서 "진찰"을 입력했을 때의 고정 답. */
+export const NO_PE_REPLY = "(이 케이스는 신체진찰 항목이 없습니다. 면담을 이어 가세요.)";
+
 export function peLocalReply(text, pe) {
   if (!pe) return null;
   const t = String(text || "").trim();
+  // 진찰 소견이 없는 카드 — "진찰" 신호에만 고정 안내를 하고, 나머지 말은 모델이 환자로 답한다.
+  if (pe.noPE) return /^진찰$/.test(t) ? NO_PE_REPLY : null;
   if (/^진찰$/.test(t)) return vitalsReply(pe.vitals);
   if (!t || ASKING.test(t)) return null;
   const findings = pe.findings || {};
@@ -355,6 +360,7 @@ export function peLocalReply(text, pe) {
  * 학생이 말한 진찰을 마디로 나열하고, 서버가 확실히 맞춘 소견은 그대로 넣게 한다.
  */
 export function peTurnNote(text, pe) {
+  if (pe && pe.noPE) return "";
   const t = String(text || "").trim();
   if (!t || ASKING.test(t)) return "";
   const clauses = examClauses(t);
