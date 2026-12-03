@@ -11,7 +11,7 @@
 
     {
       "id": "sub-alcohol-ud",
-      "dx": "알코올사용장애 (중등도, 경한 금단 동반)",
+      "dx": "알코올사용장애 (고도, 경한 금단 동반)",
       "constraints": { "ageRange": [32, 62], "sex": "any", "requiredRisk": ["음주"], "requiredRiskMin": 1, "forbidden": [], "alcoholLabel": "매일 소주 {{bottles}}" },
       "occupationBias": ["construct", "driver", "selfemp", "market", "cook"],
       "ice": {

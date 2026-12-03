@@ -482,11 +482,7 @@
       },
       "variations": {
         "fhChart": ["대장암 가족력 없음", "삼촌 대장암"],
-        "onsetMonths": [
-          4,
-          6,
-          12
-        ],
+        "onsetMonths": [6, 9, 12],
         "severity": [
           3,
           4,

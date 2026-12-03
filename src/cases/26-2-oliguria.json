@@ -156,11 +156,11 @@
       "variations": {
         "onsetDays": [2, 3, 4], "severity": [3, 4, 5],
         "urineML": [300, 400, 500], "voidCount": [2, 3], "intakeML": [1000, 1200],
-        "infectionWeeks": [2, 3], "infection": ["심한 목감기(편도염)", "다리에 생긴 고름 딱지(농가진)"],
+        "infectionWeeks": [2, 4], "infection": ["심한 목감기(편도염)", "다리에 생긴 고름 딱지(농가진)"],
         "pharynxSkinFinding": ["인두 발적은 가라앉아 있고 피부 감염 흔적은 없다.", "인두는 정상이고 다리에 아문 농가진 딱지 흔적이 있다."],
         "weightGain": [2, 3]
       },
-      "pairedVariations": [["infection", "pharynxSkinFinding"]],
+      "pairedVariations": [["infection", "pharynxSkinFinding", "infectionWeeks"]],
       "disclosure": {
         "spontaneous": ["소변이 콜라색이고 양이 줄었다는 것"],
         "onlyIfAsked": ["몇 주 전 인후염이나 피부 감염", "아침 눈 부종", "체중 증가", "두통", "계단 오를 때 숨참"]
@@ -231,11 +231,11 @@
         "negatives": ["방광 팽만 없음", "발열 없음", "발진 없음", "늑골척추각 압통 없음", "폐 수포음 없음"]
       },
       "variations": {
-        "triggerChart": ["열흘 전 조영제 CT 시행", "최근 감기로 며칠 식사를 못 하는 중에도 진통제 계속 복용"],
+        "triggerChart": ["소변이 줄기 2~3일 전 조영제 CT 시행", "최근 감기로 며칠 식사를 못 하는 중에도 진통제 계속 복용"],
         "ckdChart": ["건강검진에서 콩팥 수치 경도 상승 지적", "콩팥 질환 지적받은 적 없음"],
         "onsetDays": [5, 7, 10], "severity": [3, 4, 5],
         "urineML": [350, 400, 450], "voidCount": [2, 3], "intakeML": [800, 1000],
-        "triggerAnswer": ["열흘쯤 전에 조영제 넣는 CT를 찍었어요.", "감기로 며칠 못 먹으면서도 진통제는 계속 먹었어요."],
+        "triggerAnswer": ["소변이 줄기 이삼일 전에 조영제 넣는 CT를 찍었어요.", "감기로 며칠 못 먹으면서도 진통제는 계속 먹었어요."],
         "triggerOpening": ["검사받고 온 뒤로 소변이 잘 안 나와요.", "약 먹고 나서부터 소변이 잘 안 나와요."],
         "ckdHx": ["건강검진에서 콩팥 수치가 살짝 높다는 말을 들은 적 있어요.", "콩팥 얘기는 들은 적 없어요."],
         "dre": [{"text": "전립선이 경도로 커져 있으나 잔뇨를 시사할 정도는 아니고 압통 없음", "sexOnly": "male"}, {"text": "직장 내 종괴나 압통 없음", "sexOnly": "female"}]

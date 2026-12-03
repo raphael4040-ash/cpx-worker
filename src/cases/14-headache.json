@@ -317,11 +317,7 @@
           4,
           5
         ],
-        "pillDays": [
-          2,
-          3,
-          4
-        ]
+        "pillDays": [1, 2, 3]
       },
       "disclosure": {
         "spontaneous": [

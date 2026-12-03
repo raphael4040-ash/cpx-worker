@@ -147,7 +147,7 @@
         "negatives": ["복부 종괴 없음", "복막자극징후 없음", "빈혈 소견 없음"]
       },
       "variations": {
-        "onsetMonths": [3, 6, 12], "severity": [2, 3, 4], "interval": [3, 4],
+        "onsetMonths": [6, 9, 12], "severity": [2, 3, 4], "interval": [3, 4],
         "trigger": ["다이어트를 시작한", "일이 몰려 바빠진", "이사 와서 생활이 바뀐"],
         "pregSay": [{"text": "마지막 생리는 2주 전이고 임신 가능성은 없어요.", "sexOnly": "female", "maxAge": 52}, {"text": "저는 남자라서 해당이 없어요.", "sexOnly": "male"}]
       },
