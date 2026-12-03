@@ -3,7 +3,7 @@
 cpxpert.web.app 의 웹 면담을 처리하는 서버입니다. Cloudflare Workers 무료 플랜에서 돕니다.
 
 - `/interview/start` — 케이스를 뽑아 본인 키(Gemini)로 면담할 때 쓸 시스템 프롬프트를 내줍니다.
-- `/interview/ai/*` — "키 없이" 면담: Workers AI·운영자 Gemini 로 환자를 연기하고 채점합니다.
+- `/interview/ai/*` — "키 없이" 면담: Workers AI → 운영자 Gemini → OpenRouter 순으로 환자를 연기하고 채점합니다.
 
 케이스 카드 원본(`src/cases`), 주제별 채점표(`refs/`), 카드 점검 도구(`tools/cards/`)도 이 저장소에 있습니다.
 카드를 고친 뒤에는 `npm run check-cards`, 카드 파일을 추가·삭제했으면 `npm run manifest`.
@@ -12,143 +12,112 @@ cpxpert.web.app 의 웹 면담을 처리하는 서버입니다. Cloudflare Worke
 플러그인을 폐기하면서 2026-11-21 에 없앴습니다. 웹 면담의 기록은 브라우저가 로그인한 계정으로
 Firestore 에 직접 씁니다.
 
-`FIREBASE_PROJECT_ID` 는 웹앱에도 노출되는 공개 식별자라 평문으로 두어도 됩니다.
+---
+
+## 저장소 — D1 (`cpx-store`)
+
+면담 세션, 사용량 카운터(뉴런·Gemini·OpenRouter), 계정별 한도·키 보관은 D1 데이터베이스
+`cpx-store`(바인딩 `DB`)에 둡니다. 코드는 `src/d1kv.js` 로 KV 와 같은 모양의 get/put 을 씁니다.
+
+2026-11-30 까지는 KV(`RATE_LIMIT_KV`)를 썼는데, 무료 KV 쓰기 한도(하루 1,000회)에 걸려 면담이
+멈춘 일(2026-11-21)이 있어 D1(무료 하루 쓰기 10만 행)으로 옮겼습니다. KV 연결은 걷어 냈고
+네임스페이스 자체만 Cloudflare 에 남아 있습니다. **`DB` 바인딩이 없으면 키 없는 면담이 꺼집니다**
+(`ai_not_configured`).
+
+매일 UTC 00:15(한국 09:15)에 크론이 끝난 날의 사용량 요약을 남깁니다(`src/usageDaily.js`).
+
+## "키 없이" 면담의 AI 순서
+
+`/interview/ai/start` 는 면담을 시작할 때 아래 순서로 쓸 곳을 고릅니다. 면담 도중 한도가 차거나
+제공자가 막히면 다음 순서로 넘어갑니다(`src/aiRoutes.js`).
+
+1. **Workers AI** (`AI_MODEL`, 기본 `@cf/google/gemma-4-26b-a4b-it`) — 운영자 계정의 무료 한도
+   (최근 24시간 합계 10,000 뉴런 중 `AI_DAILY_NEURON_CAP` 만큼). 남은 양이 `AI_SESSION_RESERVE`
+   보다 적으면 새 면담은 다음으로 넘어갑니다.
+2. **운영자 Gemini** (`GEMINI_MODEL`, 시크릿 `GEMINI_API_KEY`) — 구글 무료 한도 안에서.
+   하루 429 를 받으면 그날은 건너뜁니다(`src/geminiBackend.js`).
+3. **OpenRouter** (`OPENROUTER_MODEL`, 시크릿 `OPENROUTER_API_KEY`) — 운영자 충전금. 키가 없으면
+   꺼져 있고, 402(잔액 없음)를 받으면 그날은 건너뜁니다(`src/openrouterBackend.js`).
+
+셋 다 쓸 수 없으면 `daily_budget_exhausted`(429)를 돌려주고, 학생은 본인 Gemini 키로 이어갈 수
+있습니다(`/interview/ai/handoff`). 1인당 하루 면담 수는 `AI_USER_DAILY_SESSIONS`(관리자는 무제한).
+
+### 시크릿 (대시보드 또는 `wrangler secret put` 으로만 넣습니다)
+
+| 이름 | 용도 |
+|---|---|
+| `GEMINI_API_KEY` | 2순위 운영자 Gemini. 없으면 이 단계를 건너뜁니다. |
+| `OPENROUTER_API_KEY` | 3순위 OpenRouter. 없으면 이 단계를 건너뜁니다. |
+| `KEY_ENCRYPTION_SECRET` | 계정별 키 보관(`/interview/ai/keys`) 암호화. 없으면 평문으로 저장됩니다. |
+
+**이 저장소는 공개이니 키·토큰을 `wrangler.toml` 이나 코드에 넣지 마세요.**
+`wrangler.toml` 의 `[vars]` 에 있는 `FIREBASE_PROJECT_ID`·`FIREBASE_API_KEY` 는 웹앱에도
+노출되는 공개 식별자라 평문으로 두어도 됩니다.
 
 ---
 
-## 배포 — `python scripts/deploy_multi.py` (권장)
+## 배포 — `main` 에 푸시하면 자동
 
-저장소 최상단에서:
+`main` 에 `src/`·`test/`·`wrangler.toml`·`package.json` 변경이 들어오면 GitHub Actions
+(`.github/workflows/deploy.yml`)가 다음을 합니다.
 
-```bash
-python scripts/deploy_multi.py
-```
+1. `node --test` — 테스트가 하나라도 실패하면 배포하지 않습니다.
+2. `wrangler deploy`(v4) — `wrangler.toml` 의 바인딩(D1 `DB`, Workers AI `AI`, 레이트리밋 3개),
+   크론, placement 를 그대로 반영해 다중 모듈로 올립니다.
 
-wrangler 없이 Cloudflare REST API 로 바로 올립니다. `wrangler.toml` 을 읽어
-워커 이름·진입 파일·호환 날짜·`[vars]` 를 그대로 쓰므로 설정 출처는 한 곳뿐입니다.
-지금 `worker.js` 는 `interviewRoutes.js`·`sampleCase.js`·`interviewPrompt.js`·케이스 JSON
-58개를 import 하는 **다중 모듈** 구조라, `src/` 아래 모든 `.js`/`.json` 을 훑어 각 모듈을
-이름별로 함께 업로드하는 이 스크립트가 필요합니다. Python 표준 라이브러리(`tomllib`)와
-`requests` 패키지만 있으면 됩니다(`pip install requests`).
+토큰은 저장소 시크릿 `CLOUDFLARE_API_TOKEN` 에 있습니다. 수동으로 다시 돌리려면 Actions 탭에서
+**Deploy Worker → Run workflow**. 즉 **`main` 에 머지하는 것이 곧 운영 배포**입니다.
 
-**토큰**은 `~/.cloudflare-token` 에 한 줄로 두거나 `CLOUDFLARE_API_TOKEN` 환경변수로 줍니다.
-Cloudflare 대시보드 → **My Profile → API Tokens → Create Token** → `Edit Cloudflare Workers`
-템플릿으로 만듭니다. **이 저장소는 공개이니 토큰을 안에 두지 마세요.**
-토큰을 만들고 쓰는 것 자체는 무료입니다 — 과금은 Workers 사용량(무료 10만 요청/일)에만 걸립니다.
-
-### `deploy.sh` 는 더 이상 쓰지 마세요
-
-`deploy.sh` 는 `worker.js` 하나만 단일 파일로 업로드합니다. 웹 면담 기능이 들어오면서
-`worker.js` 가 다른 파일을 import 하는 다중 모듈 구조로 바뀌었는데(`c2e9159`), `deploy.sh`
-는 그 이전 구조를 전제로 만들어진 스크립트라 지금은 배포를 시도하면 Cloudflare 가 모듈
-해석 실패로 거부합니다. 저장소에는 참고용으로 남아 있지만 **위 `deploy_multi.py` 를 쓰세요.**
-(단일 파일 워커로 되돌리는 일이 있다면 그때는 다시 유효합니다.)
-
-### 왜 wrangler 를 기본으로 안 쓰나
-
-작업 PC 의 node 가 한컴 번들 32비트(`ia32`)뿐인데, wrangler 는 시작하자마자 `workerd` 를
-`require` 하고 `workerd` 는 64비트 바이너리만 배포합니다. `--version` 조차 돌지 않습니다
-(`Unsupported platform: win32 ia32 LE`). `curl`/`python` 은 64비트로 이미 있어 API 경로가
-설치 없이 됩니다.
-
-64비트 Node 를 깔면 `wrangler deploy` 로 갈아타도 됩니다 — `wrangler.toml` 을 그대로 씁니다.
-GitHub Actions(`.github/workflows/deploy.yml`)의 자동 배포는 러너가 64비트라 이미 wrangler
-로 정상 동작합니다 — `main` 에 푸시하면 이 문제와 무관하게 항상 다중 모듈이 올바르게 번들됩니다.
-
----
-
-## 배포 A — 대시보드 (수동 대안, 현재 코드베이스에선 지원 안 됨)
-
-> ⚠️ **다중 모듈 구조가 된 뒤로 이 방법은 쓸 수 없습니다.** 대시보드의 기본 코드 편집기는
-> 파일 하나만 받습니다. `worker.js` 를 그대로 붙여넣으면 `import "./interviewRoutes.js"` 가
-> 해석되지 않아 워커가 뜨지 않거나(웹 면담 라우트가 500 을 내거나) 배포 자체가 거부됩니다.
-> 대시보드로 꼭 배포해야 한다면 편집기의 **다중 파일** 기능으로 `src/` 아래 모든 파일을
-> 각각의 상대 경로 이름으로 올리세요. 아래 절차는 워커가 `worker.js` 하나뿐이던
-> 시절의 기록이라 지금은 참고용입니다 — **위 `deploy_multi.py` 를 쓰세요.**
-
-1. https://dash.cloudflare.com → **Workers & Pages** → **Create** → **Workers** →
-   **Create Worker**. 이름을 `cpx-upload` 로 하면 주소가 `cpx-upload.<계정>.workers.dev` 가 됩니다.
-2. 일단 **Deploy** 를 눌러 기본 워커를 만든 뒤 **Edit code** 로 들어갑니다.
-3. 편집기 내용을 전부 지우고 [`src/worker.js`](src/worker.js) 를 통째로 붙여넣고 **Deploy**.
-4. 워커 페이지 → **Settings → Variables and Secrets** → **Add** 로 두 개 등록:
-
-   | 이름 | 값 |
-   |---|---|
-   | `FIREBASE_PROJECT_ID` | Firebase 프로젝트 ID |
-   | `FIREBASE_API_KEY` | Firebase `apiKey` |
-
-   Type은 둘 다 **Text** 로 두면 됩니다 (비밀값이 아님). 저장 후 재배포됩니다.
-
-5. 동작 확인:
+배포가 됐는지는 `/health` 의 `version`(= `src/worker.js` 의 `WORKER_VERSION`)으로 확인합니다.
+워커를 고칠 때 이 상수도 같이 올리세요.
 
 ```bash
 curl https://cpx-upload.<계정>.workers.dev/health
 ```
 
-`{"ok":true,"version":"2026-08-27.1"}` 가 나오면 정상입니다.
-`version` 은 `src/worker.js` 의 `WORKER_VERSION` 값입니다 — 붙여넣기가 제대로 됐는지를
-이 값으로 판별합니다. 워커를 고칠 때 이 상수도 같이 올리세요.
+### 로컬에서 직접 배포해야 할 때
 
-> 이 방식은 코드를 대시보드에 붙여넣는 것이라, 워커를 고칠 때마다 다시 붙여넣어야 합니다.
-> 원본은 이 저장소의 `src/worker.js` 를 정본으로 두고 관리하세요.
+작업 PC 의 node 는 한컴 번들 32비트(`ia32`)뿐이라 wrangler 가 돌지 않습니다(`workerd` 는 64비트
+전용). 64비트 Node 가 있는 곳이라면 `npx wrangler deploy` 가 Actions 와 같은 결과를 냅니다.
 
-## 배포 B — Wrangler (64비트 Node 필요)
-
-`wrangler.toml` 의 `FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY` 를 채운 뒤:
-
-```bash
-npm install
-```
-
-```bash
-npx wrangler login
-```
-
-```bash
-npx wrangler deploy
-```
+예전에 쓰던 REST API 직접 업로드 스크립트(`deploy.sh`, `scripts/deploy_multi.py`)는 D1·레이트리밋
+바인딩과 크론을 옮기지 못해 2026-12-03 에 지웠습니다. 대시보드에 `worker.js` 를 붙여넣는 방법도
+다중 모듈 구조가 된 뒤로는 동작하지 않습니다.
 
 ---
 
 ## 배포 후 할 일
 
-웹 기록판(`cpx-tracker/docs/app.js`)의 `INTERVIEW_ENDPOINT` 가 이 워커 주소와 같아야 합니다.
+웹앱의 면담 서버 주소가 이 워커 주소와 같아야 합니다.
 
 ## 테스트
 
-**Node가 있어야 실행됩니다.**
-
 ```bash
-node --test test/*.test.mjs
+node --test
 ```
 
-워커 로그는 대시보드의 워커 페이지 → **Logs → Begin log stream** 에서 실시간으로 볼 수 있습니다.
-`main` 에 푸시하면 `.github/workflows/deploy.yml` 이 배포 전에 테스트를 먼저 돌립니다 — 로컬에
-Node 가 없어도 테스트가 실패하는 채로 배포되는 일은 없습니다.
+Node 가 없어도 `main` 에 푸시하면 Actions 가 배포 전에 먼저 돌립니다.
+워커 로그는 대시보드의 워커 페이지 → **Logs** 에서 봅니다(`[observability]` 켜짐. 오류 경로에서만
+sessionId·단계·오류 이름을 남기고 대화 내용은 남기지 않습니다).
 
-## 레이트리밋 (선택)
+## 레이트리밋
 
-`/interview/start` 는 로그인이 필요 없습니다 — 학생 브라우저가 세션을 시작하기
-전부터 부르는 경로라서요. 그만큼 열려 있어서, 외부에서 스크립트로 반복 호출하면 Cloudflare
-무료 한도(하루 10만 요청)를 실제 학생 몫까지 갉아먹을 수 있습니다.
+Cloudflare Rate Limiting 바인딩(KV 를 쓰지 않음)으로 IP 당 요청 수를 제한합니다(`src/guards.js`).
 
-`wrangler.toml` 의 `[[kv_namespaces]]` 블록 주석을 풀고 KV 네임스페이스를 만들어 `id` 를
-채우면(`npx wrangler kv namespace create RATE_LIMIT_KV`), IP 당 10분에 20회로 제한됩니다.
-**주석 처리된 채로 두면(기본값) 레이트리밋 없이 그냥 통과합니다** — 존재하지 않는 네임스페이스
-id 로 배포를 깨뜨리지 않기 위한 안전한 기본값입니다. `deploy_multi.py`·`wrangler` 둘 다
-이 섹션을 자동으로 바인딩에 반영하므로, `id` 를 채우고 주석만 풀면 됩니다.
+| 바인딩 | 경로 | 한도 |
+|---|---|---|
+| `IV_LIMITER` | `/interview/start` (로그인 불필요) | 10회/분 |
+| `AI_START_LIMITER` | `/interview/ai/start` | 10회/분 |
+| `AI_KEYS_LIMITER` | `/interview/ai/keys` | 30회/분 |
 
-`/interview/ai/start`("키 없이" 면담 시작)는 로그인이 필요하지만 계정을 여러 개 만들어 우회할 수
-있어서, 같은 KV 로 IP 당 10분에 30회도 따로 셉니다(`src/worker.js` 의 `AI_START_LIMIT`).
-학교처럼 한 IP 에 학생이 몰려도 되게 넉넉히 잡았습니다. 카운터는 경로별 접두사(`iv:`, `aiStart:`)로
-나뉘어 서로 한도를 갉아먹지 않습니다. 구현과 테스트는 `src/guards.js`, `test/guards.test.mjs`.
+한도는 `wrangler.toml` 의 `[[ratelimits]]` 에서 바꿉니다(창은 10초 또는 60초만 됩니다).
 
 ## CORS (브라우저 접근 허용 목록)
 
 브라우저에서 이 워커를 부를 수 있는 사이트는 `src/guards.js` 의 허용 목록으로 제한됩니다
-(기본: `cpx-practice.github.io`, 옛 주소 `raphael4040-ash.github.io`, 로컬 개발 서버 `localhost:8123`).
+(기본: `cpxpert.web.app`, `cpxpert.firebaseapp.com`, 로컬 개발 서버 `localhost:8123`·`127.0.0.1:8123`).
 목록에 없는 사이트의 스크립트는 응답을 읽지 못합니다. 바꾸려면 `wrangler.toml` 의 `[vars]` 에
-`ALLOWED_ORIGINS`(쉼표 구분)를 적습니다 — **웹 기록판 주소를 옮길 때는 반드시 여기도 함께 고쳐야
+`ALLOWED_ORIGINS`(쉼표 구분)를 적습니다 — **웹앱 주소를 옮길 때는 반드시 여기도 함께 고쳐야
 합니다**, 안 그러면 면담이 전부 막힙니다.
 
 ## 엔드포인트
@@ -156,5 +125,5 @@ id 로 배포를 깨뜨리지 않기 위한 안전한 기본값입니다. `deplo
 | 경로 | 설명 |
 |---|---|
 | `POST /interview/start` | 본인 키 면담용 시스템 프롬프트 (로그인 불필요, IP 당 요청 제한) |
-| `POST /interview/ai/*` | "키 없이" 면담 — start·chat·handoff·status·usage·keys·limits·scenarios (`src/aiRoutes.js`) |
+| `POST /interview/ai/*` | "키 없이" 면담 — start·chat·handoff·status·usage(·history·day)·keys·limits·scenarios (`src/aiRoutes.js`) |
 | `GET /health` | 헬스체크 (`version` = `src/worker.js` 의 `WORKER_VERSION`) |
