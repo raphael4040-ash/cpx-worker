@@ -12,7 +12,7 @@
     {
       "id": "sz-gtc-first",
       "dx": "첫 전신강직간대발작 (간질성 경련)",
-      "constraints": { "ageRange": [20, 42], "sex": "any", "requiredRisk": [], "requiredRiskMin": 0, "forbidden": ["당뇨병"], "alcohol": "drinker" },
+      "constraints": { "ageRange": [20, 42], "sex": "any", "requiredRisk": [], "requiredRiskMin": 0, "forbidden": ["당뇨병"], "alcohol": "social" },
       "occupationBias": ["student", "office", "delivery", "soldier", "cook"],
       "ice": {
         "ideas": ["피곤해서 빈혈로 쓰러진 것 같아요", "뭘 잘못 먹고 체해서 그런 건가 싶어요"],
@@ -107,7 +107,8 @@
     {
       "id": "sz-vasovagal",
       "dx": "혈관미주신경성 실신에 동반된 경련유사 움직임 (비경련성)",
-      "constraints": { "ageRange": [19, 40], "sex": "any", "requiredRisk": [], "requiredRiskMin": 0, "forbidden": ["당뇨병"] },
+      "constraints": { "ageRange": [19, 40], "sex": "any", "requiredRisk": [], "requiredRiskMin": 0, "forbidden": ["당뇨병"],
+        "alcohol": "notHeavy" },
       "occupationBias": ["student", "soldier", "office", "nurse", "teacher"],
       "ice": {
         "ideas": ["너무 피곤해서 잠깐 기절한 것 같아요", "빈혈이 있어서 그런가 싶어요"],
@@ -194,7 +195,7 @@
     {
       "id": "sz-hypoglycemia",
       "dx": "저혈당에 의한 경련 (설포닐우레아 복용)",
-      "constraints": { "ageRange": [55, 82], "sex": "any", "requiredRisk": ["당뇨병"], "requiredRiskMin": 1, "forbidden": [], "alcohol": "drinker" },
+      "constraints": { "ageRange": [55, 82], "sex": "any", "requiredRisk": ["당뇨병"], "requiredRiskMin": 1, "forbidden": [], "alcohol": "social" },
       "occupationBias": ["retired", "farmer", "housewife", "market", "driver"],
       "ice": {
         "ideas": ["나이 들어서 중풍 기가 온 것 같아요", "요즘 기력이 없어서 그런가 싶어요"],
@@ -371,7 +372,8 @@
     {
       "id": "sz-hyponatremia",
       "dx": "저나트륨혈증에 의한 경련 (이뇨제 유발, 비간질성 대사성)",
-      "constraints": { "ageRange": [66, 86], "sex": "any", "requiredRisk": ["고혈압"], "requiredRiskMin": 1, "forbidden": ["당뇨병"] },
+      "constraints": { "ageRange": [66, 86], "sex": "any", "requiredRisk": ["고혈압"], "requiredRiskMin": 1, "forbidden": ["당뇨병"],
+        "alcohol": "notHeavy" },
       "occupationBias": ["retired", "housewife", "farmer"],
       "ice": {
         "ideas": ["나이 들어서 기력이 떨어진 줄 알았어요", "치매가 오는 건가 싶었어요"],
