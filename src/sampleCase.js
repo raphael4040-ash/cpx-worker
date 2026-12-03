@@ -264,6 +264,8 @@ const HABIT_IDS = {
   alcohol: {
     drinker: ["social", "heavy"],
     heavy: ["heavy"],
+    // 마시긴 하되 과음은 아닌 사람. 떨림·경련·불안처럼 과음이면 알코올 금단과 헷갈리는 카드에서 쓴다.
+    social: ["social"],
     notHeavy: ["none", "social"],
     never: ["none"],
   },

@@ -194,7 +194,8 @@
           "고혈압",
           "당뇨병",
           "갑상선기능저하증"
-        ]
+        ],
+        "alcohol": "notHeavy"
       },
       "occupationBias": [
         "office",
@@ -363,7 +364,8 @@
           "이상지질혈증"
         ],
         "requiredRiskMin": 1,
-        "forbidden": ["갑상선기능저하증"]
+        "forbidden": ["갑상선기능저하증"],
+        "alcohol": "notHeavy"
       },
       "occupationBias": [
         "retired",

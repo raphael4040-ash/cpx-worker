@@ -398,6 +398,9 @@ HABIT_IDS = {
                 "never": ("never",)},
     "alcohol": {"drinker": ("social", "heavy"),
                 "heavy": ("heavy",),
+                # 마시긴 하되 과음은 아닌 사람. 떨림·경련·불안처럼 과음이면 알코올 금단과
+                # 헷갈리는 카드에서 쓴다.
+                "social": ("social",),
                 # 폭음이 섞이면 체중감소·탈수를 술로 설명하게 되어 초점이 흐려지는
                 # 카드가 있다(방임 노인). 그럴 때 쓴다.
                 "notHeavy": ("none", "social"),

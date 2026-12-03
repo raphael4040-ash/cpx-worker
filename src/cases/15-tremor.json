@@ -22,7 +22,8 @@
         "sex": "any",
         "requiredRisk": [],
         "requiredRiskMin": 0,
-        "forbidden": ["갑상선기능저하증"]
+        "forbidden": ["갑상선기능저하증"],
+        "alcohol": "notHeavy"
       },
       "occupationBias": [
         "retired",
@@ -177,7 +178,7 @@
         "sex": "any",
         "requiredRisk": [],
         "requiredRiskMin": 0,
-        "forbidden": ["갑상선기능저하증"], "alcohol": "drinker"
+        "forbidden": ["갑상선기능저하증"], "alcohol": "social"
       },
       "occupationBias": [
         "office",
@@ -336,7 +337,8 @@
         "requiredRiskMin": 0,
         "forbidden": [
           "갑상선기능저하증"
-        ]
+        ],
+        "alcohol": "notHeavy"
       },
       "occupationBias": [
         "office",
@@ -508,7 +510,8 @@
         "sex": "any",
         "requiredRisk": [],
         "requiredRiskMin": 0,
-        "forbidden": ["갑상선기능저하증"]
+        "forbidden": ["갑상선기능저하증"],
+        "alcohol": "notHeavy"
       },
       "occupationBias": [
         "retired",
