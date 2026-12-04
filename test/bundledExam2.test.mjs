@@ -47,3 +47,10 @@ test("나쁜 소식 평가: 지어낸 근거 금지, 다른 진단 통보는 치
   assert.match(p, /학생이 하지 않은 것\(환자 확인/);
   assert.match(p, /환자가 한 질문/);
 });
+
+test("나쁜 소식 평가: 증상 문진·전신 증상·과거력을 묻지 않았다고 깎지 않는다", () => {
+  const c = buildCase("12-breaking-bad-news", read("12-breaking-bad-news.json"), personas, "bbn-lung-cancer");
+  const p = buildSystemPrompt(caseToPrompt(c), { noPE: true, phase: "eval" });
+  assert.match(p, /이 면담의 채점 항목이 아니다/);
+  assert.match(p, /A~E 항목 이름으로/);
+});
