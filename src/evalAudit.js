@@ -16,7 +16,7 @@ export function auditEval(reply, messages, opts = {}) {
   }
   if (!record || typeof record !== "object") return null;
   const history = (messages || []).map((x) => ({ role: x.role, text: String(x.text || "") }));
-  const changes = reconcileRecord(record).concat(auditMarks(record, history, { redFlagQs: opts.redFlagQs || [] }));
+  const changes = badNewsMarksFromText(record, reply).concat(reconcileRecord(record)).concat(auditMarks(record, history, { redFlagQs: opts.redFlagQs || [] }));
   const scored = scoreRecord(record);
   if (scored) for (const k of ["history", "pe", "ppi", "total", "grade"]) record[k] = scored[k];
   return { record, changes };
@@ -31,4 +31,38 @@ export function redFlagQuestions(scenarios) {
       .slice(0, 8)
       .map(([q]) => q)
   );
+}
+
+/**
+ * 나쁜 소식 전하기(12)는 hpi·redflag·pmh·safety 칸을 SPIKES A~E 로 판정한다. 그런데 Gemma 가 본문에는
+ * A~E 항목마다 O/△/X 를 적고도 기록 블록에는 이 네 칸을 "N"(해당없음)으로 적었다 — 지시문을 넣어도 그대로였다(2026-12-04 점검).
+ * 이 칸의 N 은 점수 계산에서 △ 로 바뀌어 본문 판정과 어긋난다. 본문의 A~E 판정을 모아 칸을 채운다.
+ *   A+B → hpi, C → redflag, D → pmh, E → safety. 모두 O 면 O, O 가 하나도 없고 X 가 있으면 X, 그 밖은 △.
+ */
+const BAD_NEWS_SECTIONS = { hpi: ["A", "B"], redflag: ["C"], pmh: ["D"], safety: ["E"] };
+const SECTION_LABEL = { hpi: "준비·인식 확인과 소식 전달(A·B)", redflag: "감정 반응(C)", pmh: "시나리오별 핵심 내용(D)", safety: "마무리(E)" };
+export function badNewsMarksFromText(record, reply) {
+  const changes = [];
+  if (!record || !record.marks || !/나쁜\s*소식/.test(String(record.topic || ""))) return changes;
+  const text = String(reply || "").replace(/```cpx-record[\s\S]*?```/, "");
+  // "### A. 준비와 인식 확인" 같은 머리글로 나눈다.
+  const parts = {};
+  let cur = null;
+  for (const line of text.split("\n")) {
+    const h = /^\s*(?:#{1,4}\s*)?([A-E])\s*[.)]\s*\S/.exec(line);
+    if (h) { cur = h[1]; parts[cur] = parts[cur] || []; continue; }
+    if (/^\s*#{1,4}\s/.test(line) || /^\s*(?:I{1,3}|II|III)\.\s/.test(line)) { cur = null; continue; }
+    if (!cur) continue;
+    const m = /[:：(]\s*(O|△|X)\b|[:：]\s*(O|△|X)\s*[(（]/.exec(line) || /^\s*[-•]\s.*?\s(O|△|X)\s*[(（]/.exec(line);
+    if (m) parts[cur].push(m[1] || m[2] || m[3]);
+  }
+  for (const [key, secs] of Object.entries(BAD_NEWS_SECTIONS)) {
+    if (String(record.marks[key] || "").trim().toUpperCase() !== "N") continue;
+    const ms = secs.flatMap((x) => parts[x] || []);
+    if (!ms.length) continue;
+    const to = ms.every((x) => x === "O") ? "O" : !ms.includes("O") && ms.includes("X") ? "X" : "△";
+    record.marks[key] = to;
+    changes.push({ key, label: SECTION_LABEL[key], from: "N", to, reason: "나쁜 소식 전하기 항목은 해당없음이 아니다 — 본문의 판정으로 채움" });
+  }
+  return changes;
 }
