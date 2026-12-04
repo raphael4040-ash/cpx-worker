@@ -195,6 +195,20 @@ const MARK_GUIDE =
   "consent=진찰 전 설명·동의, vitals=활력징후 확인, pe1=핵심 진찰 수기 1, pe2=핵심 진찰 수기 2, " +
   "rapport=라포 형성, order=질문 순서, empathy=경청·공감, summary=요약·확인, language=언어사용, closing=마무리 인사";
 
+// 나쁜 소식 전하기(12) — 공통 표의 2·4·5·6번을 SPIKES 항목 이름으로 바꿔 보여 준다. 공통 이름("주호소&현병력")을 그대로 두면
+// Gemma 가 "증상 문진은 평가 대상이 아님"이라며 그 칸을 N 으로 적거나, 발병 시기·전신 증상을 안 물었다고 X 를 줬다(2026-12-04 점검).
+// marks 키와 배점은 그대로다(hpi 20, redflag 10, pmh 12, safety 7).
+const BAD_NEWS_CHECKLIST = CHECKLIST
+  .replace(/^2\. 주호소&현병력 \(20점\):.*$/m, "2. [hpi] A. 준비와 인식 확인 + B. 소식 전달 (20점): 아래 세부 기준 A·B")
+  .replace(/^4\. Red Flag\/감별진단 \(10점\):.*$/m, "4. [redflag] C. 감정 반응 (10점): 아래 세부 기준 C")
+  .replace(/^5\. 과거력·약물력·가족력·사회력 \(12점\):.*$/m, "5. [pmh] D. 시나리오별 핵심 내용 (12점): 아래 세부 기준 D")
+  .replace(/^6\. Safety Netting \(7점\):.*$/m, "6. [safety] E. 마무리 (7점): 아래 세부 기준 E\n(이 주제는 증상 문진이 없다. 2·4·5·6번은 해당없음(N)이 아니라 위 A~E 로 O/△/X 를 매긴다.)");
+const BAD_NEWS_MARK_GUIDE = MARK_GUIDE
+  .replace("hpi=주호소&현병력", "hpi=A+B 준비·인식 확인과 소식 전달")
+  .replace("redflag=Red Flag/감별진단", "redflag=C 감정 반응")
+  .replace("pmh=과거력·약물력·가족력·사회력", "pmh=D 시나리오별 핵심 내용")
+  .replace("safety=Safety Netting", "safety=E 마무리");
+
 /**
  * flags.phase 로 단계별 프롬프트를 만든다:
  *   "history" 문진 — 인물·시나리오·연기 규칙만 (진찰 소견·채점표 없음)
@@ -236,7 +250,7 @@ function badNewsChecklistBlock(text) {
   return `
 === 이 주제의 세부 기준 (나쁜 소식 전하기) ===
 이 주제는 증상 문진이 아니라 나쁜 소식을 전하는 면담이다. 공통 채점표의 칸과 marks 키는 그대로 쓰되, 아래 칸은 이 표로 판정한다.
-- 증상 문진(발병 시기·양상·악화/완화 요인), 전신 증상·Red flag 질문, 과거력·약물력·가족력·사회력 질문은 이 면담의 채점 항목이 아니다. 이것들을 묻지 않았다고 hpi·redflag·pmh 를 깎거나 missedRequired·개선점에 쓰지 않는다.
+- 증상 문진(발병 시기·양상·악화/완화 요인), 전신 증상·Red flag 질문, 과거력·약물력·가족력·사회력 질문을 묻지 않았다고 깎거나 missedRequired·개선점에 쓰지 않는다. 그 칸들은 해당없음(N)이 아니라 A~E 로 매긴다.
 - 평가문에서 hpi·redflag·pmh·safety 칸은 공통 칸 이름 대신 아래 A~E 항목 이름으로 쓰고, 각 항목의 근거를 적는다.
 - 그래도 cpx-record 의 marks 에는 hpi(A+B)·redflag(C)·pmh(D)·safety(E) 를 반드시 O/△/X 로 적는다 — 이 네 칸에 N 을 쓰지 않는다(N 은 consent·vitals·pe1·pe2 뿐). 항목이 모두 충족이면 O, 일부면 △, 거의 없으면 X.
 - hpi(주호소&현병력, 20) → 아래 A. 준비와 인식 확인 + B. 소식 전달
@@ -373,7 +387,7 @@ ${withEval ? "" : `
 환자로서 그 말에 답한다. 채점표와 cpx-record 블록은 "평가" 입력에 대한 답에서만 쓴다.
 아래 채점표로 채점한다.
 
-${CHECKLIST}
+${resolved.scenario && resolved.scenario.news ? BAD_NEWS_CHECKLIST : CHECKLIST}
 ${topicChecklistBlock(resolved)}
 채점 원칙:
 - 위 대화에 실제로 있는 발화만 근거로 삼는다. 학생이 한 질문, 환자가 한 말을 지어내거나 바꾸지 않는다.
@@ -428,7 +442,7 @@ ${topicChecklistBlock(resolved)}
 {"topic":"${resolved.topic}","missedRequired":"","fatalReason":"","marks":{${MARK_KEYS.map((k) => `"${k}":"O|△|X|N"`).join(",")}},"fatal":false,"summary":"한 줄 총평, 따옴표·줄바꿈 없이"}
 \`\`\`
 
-marks 키: ${MARK_GUIDE}
+marks 키: ${resolved.scenario && resolved.scenario.news ? BAD_NEWS_MARK_GUIDE : MARK_GUIDE}
 "O|△|X|N" 자리에는 그중 하나만 쓴다. ${noPE ? "이 케이스는 신체진찰이 없으므로 II 항목(consent·vitals·pe1·pe2)은 모두 N 으로 둔다." : "신체진찰을 안 했으면 II 항목은 모두 X, 핵심 수기가 1개뿐인 케이스는 pe2 를 N 으로 둔다."}
 fatal 은 환자에게 즉각 위해가 될 수 있는 수행·누락이 있었을 때만 true. fatalReason 에는 해당한 '미흡' 기준과 학생이 한 일(또는 빠뜨린 일)을 한 줄로 쓰고, 해당이 없으면 빈 문자열로 둔다 — fatalReason 이 비어 있지 않으면 fatal 은 true 다.
 missedRequired 는 "이 주제의 세부 기준"이 있을 때 '필수' 검사·조치 가운데 학생이 말하지 않았거나 어긋나게 말한 것을 쓴다(없으면 빈 문자열). 비어 있지 않으면 ${resolved.scenario && resolved.scenario.news ? "pmh" : "safety"} 는 O 가 아니다. 이 블록은 "평가"를 수행했을 때만 출력한다.
