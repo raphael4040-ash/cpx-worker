@@ -54,3 +54,9 @@ test("나쁜 소식 평가: 증상 문진·전신 증상·과거력을 묻지 �
   assert.match(p, /이 면담의 채점 항목이 아니다/);
   assert.match(p, /A~E 항목 이름으로/);
 });
+
+test("나쁜 소식 평가: A~E 로 쓴 칸도 marks 에는 O/△/X 로 옮긴다 (N 금지)", () => {
+  const c = buildCase("12-breaking-bad-news", read("12-breaking-bad-news.json"), personas, "bbn-lung-cancer");
+  const p = buildSystemPrompt(caseToPrompt(c), { noPE: true, phase: "eval" });
+  assert.match(p, /이 네 칸에 N 을 쓰지 않는다/);
+});
