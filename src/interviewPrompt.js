@@ -238,6 +238,7 @@ function badNewsChecklistBlock(text) {
 이 주제는 증상 문진이 아니라 나쁜 소식을 전하는 면담이다. 공통 채점표의 칸과 marks 키는 그대로 쓰되, 아래 칸은 이 표로 판정한다.
 - 증상 문진(발병 시기·양상·악화/완화 요인), 전신 증상·Red flag 질문, 과거력·약물력·가족력·사회력 질문은 이 면담의 채점 항목이 아니다. 이것들을 묻지 않았다고 hpi·redflag·pmh 를 깎거나 missedRequired·개선점에 쓰지 않는다.
 - 평가문에서 hpi·redflag·pmh·safety 칸은 공통 칸 이름 대신 아래 A~E 항목 이름으로 쓰고, 각 항목의 근거를 적는다.
+- 그래도 cpx-record 의 marks 에는 hpi(A+B)·redflag(C)·pmh(D)·safety(E) 를 반드시 O/△/X 로 적는다 — 이 네 칸에 N 을 쓰지 않는다(N 은 consent·vitals·pe1·pe2 뿐). 항목이 모두 충족이면 O, 일부면 △, 거의 없으면 X.
 - hpi(주호소&현병력, 20) → 아래 A. 준비와 인식 확인 + B. 소식 전달
 - redflag(Red Flag/감별진단, 10) → 아래 C. 감정 반응
 - pmh(과거력·약물력·가족력·사회력, 12) → 아래 D. 시나리오별 핵심 내용 (과거력·약물력을 묻지 않았다고 깎지 않는다)
