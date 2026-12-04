@@ -80,3 +80,26 @@ test("기억력 저하 카드: 과음 인물이 뽑히지 않는다 (알코올�
     }
   }
 });
+
+test("카드 병력이 있으면 그게 먼저, 인물 지병·약은 '그 밖에'로 뒤에 온다 (객혈·조기진통)", () => {
+  // 2026-12-04 회귀 면담: 지병이 앞에 오면 환자가 갑상선약만 말하고 어릴 때 결핵·이전 조산을 빠뜨렸다.
+  for (const [file, id, key] of [["03-hemoptysis", "hem-bronchiectasis", /어릴 때/], ["24-prenatal-care", "pre-preterm-labor", /조산/]]) {
+    const data = read(`${file}.json`);
+    let withIll = 0;
+    for (let i = 0; i < 200; i++) {
+      const k = buildCase(file, data, personas, id);
+      const p = caseToPrompt(k);
+      assert.match(p.scenario.pmh, key, `${id}: ${p.scenario.pmh}`);
+      if (k.person.illness.id === "none") continue;
+      withIll++;
+      const pmh = p.scenario.pmh;
+      assert.ok(pmh.search(key) < pmh.indexOf(k.person.illness.label), `${id}: ${pmh}`);
+      assert.match(pmh, /그 밖에/);
+      for (const m of k.person.illness.meds || []) {
+        const at = p.scenario.meds.indexOf(m);
+        if (at > 0) assert.ok(p.scenario.meds.indexOf("그 밖에") < at && p.scenario.meds.includes("그 밖에"), `${id}: ${p.scenario.meds}`);
+      }
+    }
+    assert.ok(withIll > 0, `${id}: 지병 붙은 조합이 없음`);
+  }
+});
