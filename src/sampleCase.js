@@ -793,11 +793,14 @@ export function caseToPrompt(kase) {
   const parts = [];
   const segs = cardPmh.split(/(?<=[.。])\s+/).map((x) => x.trim()).filter(Boolean);
   const kept0 = segs.filter((x) => !NONE_PMH_RE.test(x.replace(/[.。]+$/, "")));
-  if (illnessLabel && illnessLabel !== "없음" && !cardPmh.includes(illnessLabel)) parts.push(illnessLabel);
+  // 카드 병력을 먼저, 인물 배경질환은 뒤에 붙인다. 앞에 두면 환자가 갑상선약·혈압약만 말하고
+  // 카드의 핵심 병력(어릴 때 결핵, 이전 조산 등)을 빠뜨렸다 (2026-12-04 회귀 면담, 사용자 결정).
+  const hasIllness = illnessLabel && illnessLabel !== "없음" && !cardPmh.includes(illnessLabel);
   if (cardPmh) {
-    if (!parts.length) parts.push(cardPmh);
-    else if (kept0.length) parts.push(kept0.join(" "));
+    if (!hasIllness) parts.push(cardPmh);
+    else if (kept0.length) parts.push(kept0.join(" ").replace(/[.。]+$/, ""));
   }
+  if (hasIllness) parts.push(parts.length ? `그 밖에 ${illnessLabel}` : illnessLabel);
   person.pmhResolved = parts.length ? parts.join(". ") : "특이 병력 없음";
   // 보호자가 말하는 카드는 pmh·meds 가 "환자(어머니)는 …" 처럼 제3자 이야기다. 인물의
   // 배경질환을 그 앞에 그냥 붙이면 "당뇨병. 환자(어머니)는 위암…" 이 되어 누구 병인지 갈렸다.
@@ -825,7 +828,8 @@ export function caseToPrompt(kase) {
   if (medList.length && cardIsNone) {
     person.medsResolved = medList.join(", ");
   } else if (medList.length && medsCard) {
-    person.medsResolved = medList.join(", ") + ". " + kept.join(" ");
+    // 약도 카드 약을 먼저 둔다 (과거력과 같은 이유).
+    person.medsResolved = kept.join(" ").replace(/[.。]+$/, "") + ". 그 밖에 " + medList.join(", ");
   } else {
     person.medsResolved = (medList.join(", ") || medsCard).trim() || "복용 약 없음";
   }
