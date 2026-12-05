@@ -18,6 +18,8 @@ const NO_HEAVY = {
   "15-tremor": ["trm-parkinson", "trm-essential", "trm-hyperthyroid", "trm-drug"],
   "22-anxiety": ["anx-panic", "anx-gad", "anx-ptsd", "anx-hyperthyroid", "anx-caffeine"],
   "28-sleep-disorder": ["slp-shift-transient", "slp-depression", "slp-narcolepsy"],
+  // 2026-12-05 사용자 결정: 황달도 과음 인물이면 알코올 간질환·췌장염으로 감별이 쏠린다. 간경변(과음이 진단)은 예외.
+  "48-jaundice": ["jau-cholangitis", "jau-pancreatic-cancer", "jau-hepatitis-a", "jau-carotenemia"],
 };
 
 test("떨림·경련·불안·불면·기분·두근거림 카드: 과음 인물이 뽑히지 않는다", () => {
