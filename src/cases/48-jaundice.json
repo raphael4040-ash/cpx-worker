@@ -198,7 +198,8 @@
           "흡연"
         ],
         "requiredRiskMin": 1,
-        "forbidden": ["당뇨병"]
+        "forbidden": ["당뇨병"],
+        "alcohol": "notHeavy"
       },
       "occupationBias": [
         "retired",
@@ -373,7 +374,8 @@
         "sex": "any",
         "requiredRisk": [],
         "requiredRiskMin": 0,
-        "forbidden": []
+        "forbidden": [],
+        "alcohol": "notHeavy"
       },
       "occupationBias": [
         "student",
