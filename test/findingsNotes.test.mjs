@@ -26,3 +26,20 @@ test("모든 카드의 진찰 소견 값에 작성자 메모가 없다 (슬롯 {
   }
   assert.deepEqual(bad, []);
 });
+
+// 소견 값에 학생이 해야 할 행동·정답이 섞이면 진찰 답에 그대로 보인다 (2026-12-04 회귀 점검 02-2:
+// "(골반 진찰: 동의를 받은 뒤에만 시행한다. …)", sv-minor 는 "무리하게 시행하지 않는 것이 옳은 판단").
+const HOWTO = /(시행한다|옳은 판단|받은 뒤에만|구해야 한다|기록을 남긴다|을 우선한다|제한적임을 설명)/;
+
+test("모든 카드의 진찰 소견 값에 학생용 지시·정답이 없다", () => {
+  const bad = [];
+  for (const f of readdirSync(DIR).filter((n) => n.endsWith(".json") && !/^(index|personas)\.json$/.test(n))) {
+    const card = JSON.parse(readFileSync(new URL(f, DIR), "utf8"));
+    (card.scenarios || []).forEach((s, i) => {
+      for (const [p, v] of values((s.pe || {}).findings || {}, `${f}#${i}`)) {
+        if (HOWTO.test(v)) bad.push(`${p}: ${v.slice(0, 80)}`);
+      }
+    });
+  }
+  assert.deepEqual(bad, []);
+});
