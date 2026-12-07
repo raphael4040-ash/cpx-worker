@@ -103,3 +103,16 @@ test("카드 병력이 있으면 그게 먼저, 인물 지병·약은 '그 밖�
     assert.ok(withIll > 0, `${id}: 지병 붙은 조합이 없음`);
   }
 });
+
+test("대신 답하는 사람이 병력을 모르는 카드는 인물 지병·약을 붙이지 않는다 (36 진정제 중독 동거인)", () => {
+  // 2026-12-07 7차 점검: 동거 친구가 "이상지질혈증이 있고 콜레스테롤 약을 먹는다"고 답했다.
+  const data = read("36-altered-consciousness.json");
+  for (let i = 0; i < 200; i++) {
+    const k = buildCase("36-altered-consciousness", data, personas, "alt-sedative");
+    const p = caseToPrompt(k);
+    assert.equal(p.person.backgroundIllness, "없음", p.person.backgroundIllness);
+    assert.equal(p.scenario.pmh, "동거인이 알지 못함. 가족 연락이 필요함", p.scenario.pmh);
+    assert.match(p.scenario.meds, /^동거인이 알지 못함/, p.scenario.meds);
+    for (const m of PERSONA_MEDS) assert.ok(!p.scenario.meds.includes(m), p.scenario.meds);
+  }
+});
