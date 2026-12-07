@@ -233,6 +233,10 @@ const PAREN_EXAM = /\([^)]*(촉진|청진|타진|시진|혈압|진찰|눌러|두
 const CHECKS = {
   selfIntro: /(저는|제\s*이름은|담당|의사|학생|인턴|실습|레지던트|전공의).{0,20}(입니다|이에요|예요|라고\s*합니다)/,
   idCheck: /(성함|이름|나이|연세|생년월일|관계|본인|환자분\s*(맞|이시|되시)|맞으시(죠|나요|지요))/,
+  // 나쁜 소식 전하기의 환자 확인 — 소식을 전하기 전에 듣는 사람이 그 환자(보호자)인지 확인했는가.
+  // 공통 idCheck 는 "관계"·"본인"·"맞으시죠"만으로도 인정해서, SPIKES 준비 단계의 "같이 오신 분은 어떤 관계세요?",
+  // "본인이 직접 들으시겠어요?", "결과 들으러 오신 거 맞으시죠?"가 환자 확인으로 세어졌다(2026-12-07).
+  idCheckBadNews: /(성함|이름|생년월일|연세|나이|등록\s*번호)\s*(이|을|를|은|과|와|하고|이랑|좀)?\s*.{0,10}(말씀|여쭤|여쭙|확인|어떻게|되세요|되시|알려|맞)|\S+\s*님\s*(본인\s*)?(맞|이시|되시)|(환자|보호자)\s*분?\s*(본인\s*)?(맞|이시|되시)|본인\s*(맞|이시|되시)|환자\s*분?\s*(과|와|하고|이랑)\s*(어떤|무슨)?\s*관계/,
   // 열린 질문으로 문진을 시작했는가 — "어디가 불편해서 오셨어요?", "어떻게 오셨어요?", "오늘 무슨 일로 오셨어요?"
   openQ: /(어디가|어디\s*가)\s*(불편|아프)|어떻게\s*오셨|무슨\s*일로\s*오셨|어떤\s*(일|문제|증상|이유)로\s*오셨|불편하신\s*(게|점|곳|데)|오늘\s*(어떻게|무슨|어떤)/,
   // 계획을 지금 받을 수 있는지 확인 — "말씀드린 검사를 오늘 받으실 수 있으세요?" (진료수행 지침 환자교육 틀, 2026-11-29)
@@ -337,9 +341,16 @@ export function auditMarks(record, history, opts = {}) {
   };
 
   const early = said.slice(0, 4);
-  const intro = [any(CHECKS.selfIntro, early), any(CHECKS.idCheck, said.slice(0, 6))];
+  // 나쁜 소식 전하기는 소식을 전하기 전(첫 네 마디)에 성함·생년월일이나 "○○ 님 맞으시죠?"로 확인해야 한다.
+  // 자기소개 문장("제 이름은 …")의 '이름'은 환자 확인이 아니다.
+  const badNews = isBadNews(record);
+  const idOk = badNews
+    ? early.some((t) => CHECKS.idCheckBadNews.test(t.replace(/(저는|제\s*이름은)[^,.?!]*/g, " ")))
+    : any(CHECKS.idCheck, said.slice(0, 6));
+  const intro = [any(CHECKS.selfIntro, early), idOk];
   if (!intro[0] || !intro[1]) {
-    cap("intro", "△", [!intro[0] && "자기소개", !intro[1] && "환자 확인(성함·나이)"].filter(Boolean).join("·") + " 발화 없음");
+    const idName = badNews ? "소식 전 환자 확인(성함·생년월일)" : "환자 확인(성함·나이)";
+    cap("intro", "△", [!intro[0] && "자기소개", !intro[1] && idName].filter(Boolean).join("·") + " 발화 없음");
   }
   // 도입은 대화에서 확실히 가려낼 수 있다 — 모델이 한 것을 안 했다고 낮춘 경우는 올린다
   // (2026-11-22 Gemini 채점이 "저는 의사 김민수입니다"·"어디가 불편해서 오셨어요?"를 하고도 자기소개·개방형 질문 누락으로 X 를 줬다).
@@ -360,7 +371,6 @@ export function auditMarks(record, history, opts = {}) {
     .filter((t) => /\?|요\s*$|까\s*$|세요|나요|어요|에요/.test(t.trim()))
     .filter((t) => !/^(안녕하세요|안녕하십니까)[.!,\s]*$/.test(t.trim()));
   // 나쁜 소식 전하기의 hpi 칸은 증상 문진이 아니라 준비·인식 확인과 소식 전달이라 질문 수로 보지 않는다.
-  const badNews = isBadNews(record);
   if (!badNews && historyQs.length <= 3) cap("hpi", "X", `진찰 전 문진 질문이 ${historyQs.length}개뿐`);
   else if (!badNews && historyQs.length <= 5) cap("hpi", "△", `진찰 전 문진 질문이 ${historyQs.length}개`);
 
