@@ -784,6 +784,9 @@
           "외상 흔적 없음"
         ]
       },
+      "studyNotes": {
+        "직장 수지검사": "채점표 필수 칸은 아니다. 할 때는 목적을 설명하고 동의를 받은 뒤 한다"
+      },
       "variations": {
         "constipationChart": ["나흘째 변을 못 봄", "사흘째 변을 못 봄"],
         "patientRel": [{"text": "남편이", "sexOnly": "male"}, {"text": "아내가", "sexOnly": "female"}],
