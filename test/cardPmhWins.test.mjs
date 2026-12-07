@@ -110,7 +110,8 @@ test("대신 답하는 사람이 병력을 모르는 카드는 인물 지병·�
   for (let i = 0; i < 200; i++) {
     const k = buildCase("36-altered-consciousness", data, personas, "alt-sedative");
     const p = caseToPrompt(k);
-    assert.equal(p.person.backgroundIllness, "없음", p.person.backgroundIllness);
+    assert.equal(k.person.illness.id, "none", k.person.illness.label);
+    assert.match(p.person.backgroundIllness, /모름/, p.person.backgroundIllness);
     assert.equal(p.scenario.pmh, "동거인이 알지 못함. 가족 연락이 필요함", p.scenario.pmh);
     assert.match(p.scenario.meds, /^동거인이 알지 못함/, p.scenario.meds);
     for (const m of PERSONA_MEDS) assert.ok(!p.scenario.meds.includes(m), p.scenario.meds);
