@@ -146,7 +146,7 @@ export function scoreRecord(record) {
       const got = pts * RATIO[m];
       sub += got;
       max += pts;
-      result.rows.push({ section: sec.title, label, mark: m, got, pts });
+      result.rows.push({ section: sec.title, key: k, label, mark: m, got, pts });
     }
     sub = Math.round(sub);
     result[sec.key] = sub;
@@ -228,9 +228,9 @@ export function reconcileRecord(record) {
 // 항목은 여기서 학생 발화를 직접 보고, 근거가 없으면 표시를 낮춘다. 올리지는 않는다 —
 // 표현이 정규식에 안 걸린 정상 수행을 깎는 쪽보다, 안 한 것에 점수를 주는 쪽이 더 나빠서다.
 
-const CUE = /^\s*(진찰|평가)\s*$/;
-const PAREN_EXAM = /\([^)]*(촉진|청진|타진|시진|혈압|진찰|눌러|두드려|두드리|들어보|재보|측정)[^)]*\)/;
-const CHECKS = {
+export const CUE = /^\s*(진찰|평가)\s*$/;
+export const PAREN_EXAM = /\([^)]*(촉진|청진|타진|시진|혈압|진찰|눌러|두드려|두드리|들어보|재보|측정)[^)]*\)/;
+export const CHECKS = {
   selfIntro: /(저는|제\s*이름은|담당|의사|학생|인턴|실습|레지던트|전공의).{0,20}(입니다|이에요|예요|라고\s*합니다)/,
   idCheck: /(성함|이름|나이|연세|생년월일|관계|본인|환자분\s*(맞|이시|되시)|맞으시(죠|나요|지요))/,
   // 나쁜 소식 전하기의 환자 확인 — 소식을 전하기 전에 듣는 사람이 그 환자(보호자)인지 확인했는가.
