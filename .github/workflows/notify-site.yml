@@ -1,0 +1,38 @@
+name: Notify Site
+
+# 카드(src/cases)나 채점표(refs)가 main 에 합쳐지면 사이트 저장소(cpx-practice/cpx-practice.github.io)의
+# Sync Study 워크플로를 바로 깨워 공부 자료(docs/study)를 다시 만들게 한다.
+# 사이트 쪽은 이 신호가 없어도 매시간 스스로 확인하므로, 이 작업은 "바로 반영"을 위한 선택 사항이다.
+#
+# 필요한 비밀값: SITE_DISPATCH_TOKEN — 사이트 저장소 하나에만 Contents: Read and write 권한을 준
+# fine-grained 토큰. 없으면 알림만 건너뛰고 성공으로 끝난다(사이트가 매시간 잡는다).
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/cases/**"
+      - "refs/**"
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 사이트에 공부 자료 갱신 요청
+        env:
+          SITE_DISPATCH_TOKEN: ${{ secrets.SITE_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$SITE_DISPATCH_TOKEN" ]; then
+            echo "::notice::SITE_DISPATCH_TOKEN 이 없어 건너뜀 — 사이트가 매시간 스스로 갱신합니다."
+            exit 0
+          fi
+          code=$(curl -s -o /tmp/out -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $SITE_DISPATCH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/cpx-practice/cpx-practice.github.io/dispatches \
+            -d "{\"event_type\":\"worker-cards-changed\",\"client_payload\":{\"sha\":\"$GITHUB_SHA\"}}")
+          if [ "$code" = "204" ]; then echo "사이트 Sync Study 를 깨웠습니다."; exit 0; fi
+          echo "::warning::사이트 알림 실패 (HTTP $code) — 토큰 권한·만료를 확인하세요. 사이트가 매시간 스스로 갱신합니다."
+          cat /tmp/out
