@@ -774,7 +774,8 @@ export function caseToPrompt(kase) {
     personality: p.personality.label, personalityVoice: p.personality.voice,
     healthLiteracy: p.healthLiteracy.label, healthLiteracyVoice: p.healthLiteracy.voice,
     ice: p.ice.idea, iceOwner: p.iceOwner || "환자",
-    backgroundIllness: p.illness.label,
+    // 병력을 모르는 동거인이 답하는 카드에 "배경질환: 없음"을 주면 "앓는 병 없어요"라고 단정했다 (2026-12-07, PR #28 배포 뒤).
+    backgroundIllness: /알지 못함/.test(s.pmh || "") ? "대신 답하는 사람은 모름 (물으면 '잘 몰라요'라고 답한다)" : p.illness.label,
     smoking: p.smoking.label, alcohol: p.alcohol.label,
     forcedRisk: p.forcedRisk || [],
   };
