@@ -731,7 +731,10 @@ export function buildCase(topicFile, data, personas, scenarioId) {
   // 붙이면 카페인 불안 환자가 우울증 약(SSRI)을, 임신 오조 환자가 갑상선 약을 먹는다고 답해 감별에 혼선을 줬다
   // (2026-12-03 전체 카드 면담). 카드가 requiredRisk 로 요구한 지병은 그대로 둔다.
   // 활력징후(고혈압이면 혈압 가산)를 뽑기 전에 바꿔야 한다.
-  if (cardSaysNoPmh(scenario, slots) && !illnessForced(person)) person.illness = noIllness(personas);
+  // 대신 답하는 사람이 환자 병력을 모르는 카드(36 진정제 중독: 동거 친구, pmh "동거인이 알지 못함")도 같다.
+  // 지병을 붙이면 친구가 "이상지질혈증이 있고 콜레스테롤 약을 먹는다"고 답했다 (2026-12-07 7차 점검).
+  const informantBlind = /알지 못함/.test(scenario.pmh || "");
+  if ((cardSaysNoPmh(scenario, slots) || informantBlind) && !illnessForced(person)) person.illness = noIllness(personas);
 
   const problems = [];
   validate(person, scenario, personas, problems);
