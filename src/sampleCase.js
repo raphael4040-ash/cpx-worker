@@ -778,6 +778,7 @@ export function caseToPrompt(kase) {
     backgroundIllness: /알지 못함/.test(s.pmh || "") ? "대신 답하는 사람은 모름 (물으면 '잘 몰라요'라고 답한다)" : p.illness.label,
     smoking: p.smoking.label, alcohol: p.alcohol.label,
     forcedRisk: p.forcedRisk || [],
+    informantBlind: /알지 못함/.test(s.pmh || ""),
   };
   if (p.guardian) {
     const g = p.guardian;

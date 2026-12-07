@@ -31,6 +31,11 @@ function personBlock(resolved) {
     lines.push(
       `보호자 동반: ${g.age}세 · ${g.sex} · ${g.occupation} · 관계: ${rel || "동반 보호자"}`,
       `  환자 본인 응답 ${p.speaksForSelf ? "가능" : "불가 — 보호자가 대신 답한다"}`,
+      // 36 진정제 중독(동거 친구): 과거력 칸이 "동거인이 알지 못함"인데도 Gemma 가 "딱히 앓는 병은 없어요"라고 단정했다
+      // (2026-12-07, PR #29 배포 뒤 2회). 아래 예시 "딱히 앓는 병은 없어요"를 따라간 것으로 보여 보호자 줄에 직접 적는다.
+      p.informantBlind
+        ? "  이 보호자는 환자의 지병·복용 약·알레르기·가족력을 모른다 — 물으면 \"그건 제가 잘 몰라요\"라고 답하고, \"없어요\"라고 하지 않는다"
+        : "",
       `  보호자 성격(${g.personality}): ${g.personalityVoice}`,
       `  보호자 건강정보(${g.healthLiteracy}): ${g.healthLiteracyVoice}`,
       g.voiceWins ? "  이 보호자는 role.voice/style 이 태도를 우선 결정한다 (뽑힌 성격은 말투만 물들임)" : ""
