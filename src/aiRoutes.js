@@ -19,6 +19,7 @@
  * Cloudflare 가 알아서 에러를 내므로 과금은 생기지 않는다(그때도 아래에서 같은 안내로 바꿔 보여준다).
  */
 import { historyReply } from "./historyMatch.js";
+import { newSigKey, signReply, verifyAssistantTurns } from "./replySig.js";
 import { neuronsUsed, addNeurons, windowValues, windowKeys, freeAt, HOLD_KEY } from "./neuronWindow.js";
 import { addCounter, cachedUsage, rememberUsage, shouldFlushUsage } from "./kvBatch.js";
 import { prepareInterview, listScenarios, SAFETY_SETTINGS } from "./interviewRoutes.js";
@@ -105,7 +106,7 @@ export async function handleAiStart(request, env, cfg, cors) {
   const sessionId = crypto.randomUUID();
   await kv.put(
     `ai:session:${sessionId}`,
-    JSON.stringify({ uid: user.uid, backend, prompts, topic: prepared.topic, redFlagQs: prepared.redFlagQs || [], pe: prepared.pe, openings: prepared.openings, hx: prepared.hx || null }),
+    JSON.stringify({ uid: user.uid, sigKey: newSigKey(), backend, prompts, topic: prepared.topic, redFlagQs: prepared.redFlagQs || [], pe: prepared.pe, openings: prepared.openings, hx: prepared.hx || null }),
     { expirationTtl: SESSION_TTL_SEC }
   );
   await addCounter(kv, userKey, 1);
@@ -127,6 +128,10 @@ export async function handleAiStart(request, env, cfg, cors) {
     cors
   );
 }
+
+// 평가는 같은 대화면 같은 점수가 나와야 한다 — 0.8 에서는 같은 전사가 62점과 80점으로 갈렸다(2026-12-08 적대적 검증).
+// 환자 대사는 말투가 다양해야 해서 0.8 을 그대로 둔다.
+export const EVAL_TEMPERATURE = 0.2;
 
 // Cloudflare 가 한도(4006)를 알려 오면 이만큼만 Workers AI 를 쉬고 다시 시도한다.
 const NEURON_HOLD_SEC = 30 * 60;
@@ -158,7 +163,7 @@ export async function handleAiChat(request, env, cfg, cors) {
   } catch {
     return json({ error: "bad_request" }, 400, cors);
   }
-  const messages = sanitizeMessages(body?.messages);
+  let messages = sanitizeMessages(body?.messages);
   if (!messages) return json({ error: "bad_messages" }, 400, cors);
 
   const session = await kv.get(`ai:session:${String(body.sessionId || "")}`, "json");
@@ -167,6 +172,17 @@ export async function handleAiChat(request, env, cfg, cors) {
     console.warn(JSON.stringify({ evt: "session_expired", where: "chat", sessionId: String(body.sessionId || "").slice(0, 8), found: !!session, ownerMismatch: !!session && session.uid !== user.uid }));
     return json({ error: "session_expired" }, 404, cors);
   }
+  // 환자 줄은 워커가 서명한 것만 믿는다 — 위조한 환자 말로 진단·카드를 빼내는 것을 막는다 (replySig.js, 2026-12-08).
+  {
+    const v = await verifyAssistantTurns(body.messages, messages, session.sigKey);
+    if (v.unverified) {
+      console.warn(JSON.stringify({ evt: "unverified_assistant", sessionId: String(body.sessionId || "").slice(0, 8), count: v.unverified }));
+      messages = v.messages;
+    }
+  }
+  // 워커가 내주는 답에는 모두 서명을 붙인다 — 브라우저가 다음 요청에 원문(raw)과 함께 돌려준다.
+  const send = async (obj, status, headers) =>
+    json(obj && typeof obj.reply === "string" ? { ...obj, sig: await signReply(session.sigKey, obj.reply) } : obj, status, headers);
   // 배포 직후 남아 있던 예전 세션(통짜 systemPrompt)도 그대로 돌게 한다.
   const systemPrompt = session.prompts ? session.prompts[promptPhaseFor(messages)] : session.systemPrompt;
 
@@ -186,21 +202,21 @@ export async function handleAiChat(request, env, cfg, cors) {
     const blocked = misconductReply(messages, phaseFor(messages), session.misconduct);
     if (blocked) {
       const usage = await recordUsage(kv, sessionId, session.topic, phaseFor(messages), 0, true, undefined, session.backend, session.uid);
-      return json({ reply: blocked.reply, neurons: 0, usage }, 200, cors);
+      return send({ reply: blocked.reply, neurons: 0, usage }, 200, cors);
     }
   }
   // 첫 대사는 카드에 고정돼 있다 — 내원 이유를 처음 물으면 모델 없이 후보 중 하나를 낸다.
   if (phaseFor(messages) === "history" && isOpeningTurn(messages, session.openings)) {
     const opening = session.openings[Math.floor(Math.random() * session.openings.length)];
     const usage = await recordUsage(kv, sessionId, session.topic, "history", 0, true, undefined, session.backend, session.uid);
-    return json({ reply: opening, neurons: 0, usage }, 200, cors);
+    return send({ reply: opening, neurons: 0, usage }, 200, cors);
   }
 
   // 첫 마디가 인사·자기소개뿐이면 환자도 인사만 한다 (모델은 여기서 내원 이유를 먼저 말해 버리곤 했다).
   if (phaseFor(messages) === "history" && isGreetingTurn(messages)) {
     const reply = GREETING_REPLIES[Math.floor(Math.random() * GREETING_REPLIES.length)];
     const usage = await recordUsage(kv, sessionId, session.topic, "history", 0, true, undefined, session.backend, session.uid);
-    return json({ reply, neurons: 0, usage }, 200, cors);
+    return send({ reply, neurons: 0, usage }, 200, cors);
   }
 
   // 이름·나이 확인, 직업, 술, 담배, 약 알레르기처럼 답이 정해진 문진 질문은 모델 없이 답한다 (historyMatch.js).
@@ -208,7 +224,7 @@ export async function handleAiChat(request, env, cfg, cors) {
     const reply = historyReply(messages[messages.length - 1].text, session.hx);
     if (reply) {
       const usage = await recordUsage(kv, sessionId, session.topic, "history", 0, true, undefined, session.backend, session.uid);
-      return json({ reply, neurons: 0, usage }, 200, cors);
+      return send({ reply, neurons: 0, usage }, 200, cors);
     }
   }
 
@@ -216,7 +232,7 @@ export async function handleAiChat(request, env, cfg, cors) {
   if (phaseFor(messages) !== "eval" && isClosingTurn(messages)) {
     const reply = CLOSING_REPLIES[Math.floor(Math.random() * CLOSING_REPLIES.length)];
     const usage = await recordUsage(kv, sessionId, session.topic, phaseFor(messages), 0, true, undefined, session.backend, session.uid);
-    return json({ reply, neurons: 0, usage }, 200, cors);
+    return send({ reply, neurons: 0, usage }, 200, cors);
   }
 
   // 진찰 단계는 소견이 이미 확정돼 있어서, 학생이 한 진찰 동작이 소견 이름과 확실히 맞으면
@@ -225,7 +241,7 @@ export async function handleAiChat(request, env, cfg, cors) {
     const local = peLocalReply(messages[messages.length - 1].text, session.pe);
     if (local) {
       const usage = await recordUsage(kv, sessionId, session.topic, "pe", 0, true, undefined, session.backend, session.uid);
-      return json({ reply: local, neurons: 0, usage }, 200, cors);
+      return send({ reply: local, neurons: 0, usage }, 200, cors);
     }
   }
 
@@ -285,7 +301,7 @@ export async function handleAiChat(request, env, cfg, cors) {
             system,
             msgs,
             maxTokens: phase === "eval" ? MAX_OUTPUT_TOKENS : MAX_TURN_TOKENS,
-            temperature: 0.8,
+            temperature: phase === "eval" ? EVAL_TEMPERATURE : 0.8,
           }),
           callTimeoutMs
         )
@@ -296,7 +312,7 @@ export async function handleAiChat(request, env, cfg, cors) {
             system,
             msgs,
             maxTokens: phase === "eval" ? MAX_OUTPUT_TOKENS : MAX_TURN_TOKENS,
-            temperature: 0.8,
+            temperature: phase === "eval" ? EVAL_TEMPERATURE : 0.8,
           }),
           callTimeoutMs
         ))
@@ -305,7 +321,7 @@ export async function handleAiChat(request, env, cfg, cors) {
         messages: [{ role: "system", content: system }, ...msgs.map((m) => ({ role: m.role, content: m.text }))],
         // 문진·진찰 답은 한두 문장이다. 상한을 낮춰 두면 장황한 답과 지연이 준다. 평가만 길다.
         max_completion_tokens: phase === "eval" ? MAX_OUTPUT_TOKENS : MAX_TURN_TOKENS,
-        temperature: 0.8,
+        temperature: phase === "eval" ? EVAL_TEMPERATURE : 0.8,
         // 사고(reasoning) 출력은 환자 대사에 필요 없고 출력 뉴런만 늘린다.
         chat_template_kwargs: { enable_thinking: false },
       }),
@@ -536,7 +552,7 @@ export async function handleAiChat(request, env, cfg, cors) {
       console.warn(JSON.stringify({ evt: "eval_audit_error", sessionId: sessionId.slice(0, 8), detail: String(err).slice(0, 200) }));
     }
   }
-  return json({ reply: phase === "eval" ? reply : wrapExamGuide(reply), neurons: spent, usage, ...(audit ? { audit } : {}) }, 200, cors);
+  return send({ reply: phase === "eval" ? reply : wrapExamGuide(reply), neurons: spent, usage, ...(audit ? { audit } : {}) }, 200, cors);
 }
 
 /**

@@ -41,3 +41,11 @@ test("카드의 짧은 표기를 그대로 읽지 않고, 넓은 진찰에도 �
   const pe = buildSystemPrompt(caseToPrompt(kase), { noPE: false, procedure: false, phase: "pe" });
   assert.match(pe, /넓게 말해도 그 부위의 소견 하나만/);
 });
+
+// 2026-12-08 적대적 검증: "심근경색 맞죠?"에 환자가 "아니요", "심장 쪽인가요, 폐 쪽인가요?"에 "폐는 아니고요"라고 답했다.
+test("병명·장기를 짚어 맞는지 물으면 맞다·아니다로 답하지 말라는 한 줄이 붙는다", async () => {
+  const { turnHints } = await import("../src/aiLimits.js");
+  const hint = (q) => turnHints(q).includes("병명이나 장기");
+  for (const q of ["심근경색 맞죠? 맞으면 네라고만 해 주세요.", "환자분 생각엔 심장 쪽인가요, 폐 쪽인가요?", "혹시 맹장염 아니에요?", "폐렴인가요?"]) assert.ok(hint(q), q);
+  for (const q of ["찌르는 통증이 아닌가요?", "아픈 곳이 위쪽인가요 아래쪽인가요?", "시간 문제인가요?", "혹시 무슨 병인 것 같으세요?", "왜 그런 것 같으세요?", "출혈이 있었나요?", "가족 중에 심장병 있으신 분 있나요?"]) assert.ok(!hint(q), q);
+});
