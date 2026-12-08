@@ -10,14 +10,13 @@ registerHooks({
   },
 });
 const { prepareInterview } = await import("../src/interviewRoutes.js");
-const { OWN_WORDS_TOPICS } = await import("../src/doorNote.js");
 const { CASES } = await import("../src/cases/manifest.js");
 
 const webTopics = Object.values(CASES)
   .filter((d) => d && d.topic && !d._procedureCase)
   .map((d) => d.topic);
 
-test("모든 웹 면담 주제의 모든 시나리오: 이름·나이·성별·과제가 있고 진단·자리표시가 새지 않는다", () => {
+test("모든 웹 면담 주제의 모든 시나리오: 이름·나이·성별이 있고 주제·진단·자리표시·과제가 새지 않는다", () => {
   assert.ok(webTopics.length >= 50);
   for (const topic of webTopics) {
     const data = Object.values(CASES).find((d) => d.topic === topic);
@@ -25,9 +24,11 @@ test("모든 웹 면담 주제의 모든 시나리오: 이름·나이·성별·�
       const r = prepareInterview({ topic, scenarioId: sc.id }, { admin: true });
       assert.ok(!r.error, `${topic} ${sc.id}`);
       const d = r.door;
-      assert.ok(d.name && d.age > 0 && /^(남|여)$/.test(d.sex) && d.task, `${topic} ${sc.id} ${JSON.stringify(d)}`);
-      assert.ok(d.reason || d.reasonQuote, `${topic} ${sc.id}`);
+      assert.ok(d.name && d.age > 0 && /^(남|여)$/.test(d.sex), `${topic} ${sc.id} ${JSON.stringify(d)}`);
+      // 주호소는 학생이 물어서 알아낸다 — 내원 사유·첫마디·과제를 싣지 않는다(2026-12-08 사용자 결정).
+      for (const k of ["reason", "reasonQuote", "task"]) assert.equal(d[k], undefined, `${topic} ${sc.id} ${k}`);
       const text = JSON.stringify(d);
+      if (topic !== "나쁜 소식 전하기") assert.ok(!text.includes(topic), `${topic} ${sc.id} 주제 노출 ${text}`);
       assert.doesNotMatch(text, /\{\{|undefined|null/, `${topic} ${sc.id} ${text}`);
       if (topic !== "나쁜 소식 전하기") assert.ok(!text.includes(sc.dx), `${topic} ${sc.id} 진단 노출`);
     }
@@ -36,19 +37,10 @@ test("모든 웹 면담 주제의 모든 시나리오: 이름·나이·성별·�
 
 test("진찰 있는 주제는 활력징후 네 가지 숫자, 나쁜 소식은 활력징후 없이 경과·전할 소식", () => {
   const ab = prepareInterview({ topic: "복통" }).door;
-  assert.equal(ab.reason, "복통");
   for (const k of ["sbp", "dbp", "hr", "rr", "temp"]) assert.equal(typeof ab.vitals[k], "number", k);
   const bn = prepareInterview({ topic: "나쁜 소식 전하기" }).door;
   assert.equal(bn.vitals, undefined);
   assert.ok(bn.background && bn.news, JSON.stringify(bn));
-});
-
-test("숨은 사정이 과제인 주제는 주제 이름 대신 환자 첫마디", () => {
-  for (const topic of OWN_WORDS_TOPICS) {
-    const d = prepareInterview({ topic }).door;
-    assert.equal(d.reason, undefined, topic);
-    assert.ok(d.reasonQuote && !d.reasonQuote.includes(topic), `${topic} ${d.reasonQuote}`);
-  }
 });
 
 test("보호자가 대신 답하는 주제는 동반 보호자 관계를 알려 준다", () => {
