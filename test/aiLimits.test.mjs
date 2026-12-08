@@ -284,3 +284,14 @@ test("isUnlimitedUser: 관리자와 AI_UNLIMITED_UIDS 계정만 하루 횟수 �
   assert.equal(isUnlimitedUser("S1", cfg, {}), false);
   assert.equal(isUnlimitedUser("", cfg, { AI_UNLIMITED_UIDS: "," }), false);
 });
+
+test("isTesterUser: 관리자와 AI_TESTER_UIDS 계정만 AI(운영자 Gemini)를 고를 수 있다", async () => {
+  const { isTesterUser } = await import("../src/aiLimits.js");
+  const cfg = { ownerUid: "OWNER" };
+  assert.equal(isTesterUser("OWNER", cfg, {}), true);
+  assert.equal(isTesterUser("T1", cfg, { AI_TESTER_UIDS: " T0 , T1 " }), true);
+  assert.equal(isTesterUser("S1", cfg, { AI_TESTER_UIDS: "T0,T1" }), false);
+  // 하루 무제한 목록에만 있으면 AI 를 고를 수 없다 — 두 목록은 따로다.
+  assert.equal(isTesterUser("T1", cfg, { AI_UNLIMITED_UIDS: "T1" }), false);
+  assert.equal(isTesterUser("", cfg, { AI_TESTER_UIDS: "," }), false);
+});

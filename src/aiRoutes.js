@@ -34,7 +34,7 @@ import { auditEval } from "./evalAudit.js";
 import { openrouterConfigured, openrouterModel, callOpenRouter, isOpenRouterDead, isOpenRouterBusy, probeOpenRouter } from "./openrouterBackend.js";
 import { misconductReply, sanitizeForEval, rudeNote, evalNote, withNote, nextMisconductState } from "./misconduct.js";
 import { peLocalReply, peTurnNote, orientationNote } from "./peMatch.js";
-import { sanitizeMessages, neuronsFor, tokenCounts, extractReply, withTurnReminder, phaseFor, looksLikeEvaluation, withNotYetEvalNote, FEEDBACK_SYSTEM, feedbackOnlyMessages, insertFeedback, isOpeningTurn, isGreetingTurn, GREETING_REPLIES, isPeActionTurn, missingPeNarration, withPeNarratorNote, wrapExamGuide, isClosingTurn, CLOSING_REPLIES, promptPhaseFor, withTimeout, isCapacityError, parseUserLimit, validUid, MAX_USER_LIMIT, isUnlimitedUser } from "./aiLimits.js";
+import { sanitizeMessages, neuronsFor, tokenCounts, extractReply, withTurnReminder, phaseFor, looksLikeEvaluation, withNotYetEvalNote, FEEDBACK_SYSTEM, feedbackOnlyMessages, insertFeedback, isOpeningTurn, isGreetingTurn, GREETING_REPLIES, isPeActionTurn, missingPeNarration, withPeNarratorNote, wrapExamGuide, isClosingTurn, CLOSING_REPLIES, promptPhaseFor, withTimeout, isCapacityError, parseUserLimit, validUid, MAX_USER_LIMIT, isUnlimitedUser, isTesterUser } from "./aiLimits.js";
 
 // 한국어 환자 연기 품질·뉴런 단가를 같이 보고 고른 기본값. wrangler.toml 의 AI_MODEL 로 바꾼다.
 const DEFAULT_AI_MODEL = "@cf/google/gemma-4-26b-a4b-it";
@@ -83,7 +83,7 @@ export async function handleAiStart(request, env, cfg, cors) {
   // 뉴런이 모자라면 운영자 Gemini 키가 있을 때만 그쪽으로 시작한다. 면담 도중에는 제공자를 바꾸지 않는다.
   let backend = "workers";
   // 관리자 점검용 — 뉴런이 남아 있어도 Gemini 로 시작해 본다 (본인 토큰이 관리자일 때만, 키가 있을 때만).
-  if (body?.forceGemini === true && user.uid === cfg.ownerUid && geminiConfigured(env)) backend = "gemini";
+  if (body?.forceGemini === true && isTesterUser(user.uid, cfg, env) && geminiConfigured(env)) backend = "gemini";
   else if (used + limits.reserve > limits.cap) {
     // Gemini 무료 한도도 없으면 운영자 OpenRouter 충전금으로 (키가 있고 그날 402 를 받지 않았을 때).
     if (await geminiHasRoom(kv, env, day)) backend = "gemini";
@@ -923,7 +923,8 @@ export async function handleAiStatus(env, cors, request = null, cfg = null) {
       const user = await authenticate(request, cfg);
       if (!user.error) {
         const limit = isUnlimitedUser(user.uid, cfg, env) ? null : (await getUserLimit(kv, user.uid)) ?? limits.perUser;
-        mine = { usedToday: await getInt(kv, `ai:user:${utcDay()}:${user.uid}`), limit };
+        // canPickBackend — 시작 화면에 AI 칸을 보여 줄 계정(관리자·AI_TESTER_UIDS). 실제 허용은 handleAiStart 가 다시 확인한다.
+        mine = { usedToday: await getInt(kv, `ai:user:${utcDay()}:${user.uid}`), limit, canPickBackend: isTesterUser(user.uid, cfg, env) };
       }
     } catch {
       /* 횟수 표시는 부가 정보 — 실패해도 상태 응답은 돌려준다 */
