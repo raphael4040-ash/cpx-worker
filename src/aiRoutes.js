@@ -136,9 +136,11 @@ export async function handleAiStart(request, env, cfg, cors) {
 // 환자 대사는 말투가 다양해야 해서 0.8 을 그대로 둔다.
 export const EVAL_TEMPERATURE = 0.2;
 
-// 면담 한 회의 상한 — 보통 면담은 모델 호출 25번 안팎, 300뉴런 안팎이다. 평가 재시도까지 넉넉히 둔다.
+// 면담 한 회의 상한 — 짧은 면담은 모델 호출 25번 안팎, 300뉴런 안팎이지만, 매 턴 앞 대화를 통째로 다시 보내
+// 턴당 뉴런이 30에서 55로 늘어서 꼼꼼한 면담(42턴)이 1,287뉴런을 썼다(2026-12-08 밤 점검). 1,500 이면 50턴 가까이에서
+// 면담이 끊겨 2,500 으로 올렸다(2026-12-09 사용자 결정). 남용해도 하루 몫(9,000)의 30% 안쪽이다. Gemini 는 뉴런을 세지 않는다.
 export const SESSION_MAX_MODEL_TURNS = 90;
-export const SESSION_MAX_NEURONS = 1500;
+export const SESSION_MAX_NEURONS = 2500;
 // 계정당 분당 모델 호출 (Rate Limiting 바인딩이 없을 때는 isolate 메모리로 센다 — guards.js memAllow)
 const AI_CHAT_RATE = { prefix: "aiChat", max: 20, windowSec: 60 };
 // 평가 뒤 잠금
