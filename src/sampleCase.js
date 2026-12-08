@@ -762,6 +762,19 @@ export function buildCase(topicFile, data, personas, scenarioId) {
   };
 }
 
+// 인물 배경질환이 카드 병력에 (부정 없이) 이미 적혀 있는가. 카드는 "당뇨", "고지혈증"처럼 이름을 달리 쓰기도 한다.
+const ILLNESS_ALIASES = {
+  htn: ["고혈압"], dm: ["당뇨"], dyslip: ["이상지질혈증", "고지혈증", "콜레스테롤"], thyroid: ["갑상선기능저하", "갑상샘기능저하", "갑상선 기능 저하", "갑상샘 기능 저하"],
+  gout: ["통풍"], depress: ["우울증"],
+};
+export function sameDiseaseAsCard(illness, cardPmh) {
+  const names = ILLNESS_ALIASES[illness && illness.id] || (illness && illness.label && illness.label !== "없음" ? [illness.label] : []);
+  if (!names.length) return false;
+  return String(cardPmh || "")
+    .split(/(?<=[.。])\s+/)
+    .some((seg) => names.some((n) => seg.includes(n)) && !/없|아님|아니|부인|음성|모름|모른다/.test(seg));
+}
+
 /** 스킬(시스템 프롬프트)이 그대로 읽을 수 있는 형태로 조합 결과를 펼친다. */
 export function caseToPrompt(kase) {
   const s = kase.scenario, p = kase.person, slots = kase.slots;
@@ -817,6 +830,9 @@ export function caseToPrompt(kase) {
 
   const medsCard = stripDirectives(fill(s.meds || "", slots));
   let medList = (p.illness.meds || []).slice();
+  // 인물 지병이 카드 병력과 같은 병이면 약은 카드 쪽만 둔다 — 대동맥박리 카드("처방받은 혈압약을 불규칙하게 복용")에
+  // 인물 고혈압의 암로디핀이 "그 밖에"로 붙어 "혈압약을 불규칙하게 먹어요… 그리고 암로디핀도 먹어요"가 됐다(2026-12-08 밤 점검).
+  if (sameDiseaseAsCard(p.illness, cardPmh)) medList = [];
   const shCard = stripDirectives(fill(s.sh || "", slots));
   const shBase = p.age < ADULT_AGE
     ? `직업 ${p.occupation.label}`

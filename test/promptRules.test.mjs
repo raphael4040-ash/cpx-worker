@@ -31,7 +31,11 @@ test("요약·마무리 확인에서는 증상을 다시 나열하거나 묻지 
   const hist = buildSystemPrompt(caseToPrompt(kase), { noPE: false, procedure: false, phase: "history" });
   assert.match(hist, /요약을\s+확인받을 때는 "네, 맞아요\."/);
   const pe = buildSystemPrompt(caseToPrompt(kase), { noPE: false, procedure: false, phase: "pe" });
-  assert.match(pe, /새 걱정·증상·질문을 덧붙이지 않는다/);
+  assert.match(pe, /학생이 꺼내지 않은 새 걱정·증상은 덧붙이지 않는다/);
+  // 2026-12-09: 설명에는 같은 대답을 되풀이하지 않고 내용에 맞게 반응한다(입원·보호자 알림에 짧은 놀람·질문), 행동은 괄호로
+  assert.match(hist, /학생이 방금 한 말의 내용에 맞게 반응한다/);
+  assert.match(hist, /행동·표정을 넣을 때는 대사에 섞지 말고 앞에 괄호로/);
+  assert.doesNotMatch(pe, /짧게 답한다 \(예: "네, 알겠습니다\. 결과 나오면 알려주세요\."\)/);
 });
 
 test("카드의 짧은 표기를 그대로 읽지 않고, 넓은 진찰에도 소견 하나만 답한다는 규칙이 있다", () => {

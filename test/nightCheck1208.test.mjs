@@ -86,3 +86,16 @@ test("평가 보정: 지시문의 이상 활력징후를 대화에서 다루지 
   assert.equal(out.record.marks.vitals, "△");
   assert.equal(auditEval(reply, msgs, {}).record.marks.vitals, "O");
 });
+
+test("인물 지병이 카드 병력과 같은 병이면 인물 약을 덧붙이지 않는다 (대동맥박리 + 고혈압)", async () => {
+  const { sameDiseaseAsCard } = await import("../src/sampleCase.js");
+  for (let i = 0; i < 20; i++) {
+    const c = caseOf("01-chest-pain", "chest-dissection");
+    assert.doesNotMatch(c.person.medsResolved, /암로디핀/, c.person.medsResolved);
+    assert.match(c.person.medsResolved, /혈압약을 불규칙하게/);
+  }
+  assert.equal(sameDiseaseAsCard({ id: "htn", label: "고혈압" }, "고혈압 진단 10년, 조절 잘 안 됨"), true);
+  assert.equal(sameDiseaseAsCard({ id: "dm", label: "당뇨병" }, "당뇨 5년. 수술력 없음"), true);
+  assert.equal(sameDiseaseAsCard({ id: "htn", label: "고혈압" }, "고혈압·당뇨 없음"), false);
+  assert.equal(sameDiseaseAsCard({ id: "dm", label: "당뇨병" }, "어릴 때 심장 판막 이상을 들은 적 있음"), false);
+});
