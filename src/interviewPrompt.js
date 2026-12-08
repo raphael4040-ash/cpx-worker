@@ -9,6 +9,7 @@
  */
 
 import { TOPIC_CHECKLISTS } from "./cases/checklists.js";
+import { fillVitalsRefs } from "./peMatch.js";
 
 function personBlock(resolved) {
   const p = resolved.person;
@@ -159,7 +160,8 @@ function peBlock(resolved) {
   }
   if (pe.findings) {
     lines.push("진찰 소견(고정, 확률 소견도 이미 확정됨 — 다시 진찰해도 같은 답):");
-    for (const [k, v] of Object.entries(pe.findings)) lines.push(`  ${k}: ${v}`);
+    // 양팔 혈압처럼 활력징후 값을 가리키는 소견은 숫자로 채워 둔다 — 비워 두면 모델이 양팔 값을 지어내며 좌우를 뒤집었다(2026-12-08).
+    for (const [k, v] of Object.entries(pe.findings)) lines.push(`  ${k}: ${fillVitalsRefs(v, pe.vitals)}`);
   }
   if (pe.negatives) lines.push(`음성 소견: ${pe.negatives.join(", ")}`);
   if (resolved.peRules) {

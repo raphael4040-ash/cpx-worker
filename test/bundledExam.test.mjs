@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildCase, caseToPrompt } from "../src/sampleCase.js";
 import { buildSystemPrompt } from "../src/interviewPrompt.js";
-import { peLocalReply, peTurnNote, examClauses, isVitalsAsk } from "../src/peMatch.js";
+import { peLocalReply, peTurnNote, examClauses, isVitalsAsk, CONSENT_NOTE } from "../src/peMatch.js";
 
 const dir = new URL("../src/cases/", import.meta.url);
 const read = (f) => JSON.parse(readFileSync(new URL(f, dir), "utf8"));
@@ -81,10 +81,11 @@ test("39: 골반 내진을 묶어 말하면 자궁·부속기 소견도 쓰라�
   assert.match(note, /자궁 촉진과 부속기/);
 });
 
-test("진찰 하나만 말하거나 허락을 구하는 말에는 안내를 붙이지 않는다", () => {
+test("진찰 하나만 말하면 안내를 붙이지 않고, 허락을 구하면 소견 없이 답하라는 안내를 붙인다", () => {
   const pe = peOf("05-hypertension", "htn-aldosteronism");
   assert.equal(peTurnNote("갑상선 촉진하겠습니다.", pe), "");
-  assert.equal(peTurnNote("배를 눌러 봐도 될까요?", pe), "");
+  // 2026-12-08: 허락을 구하는 말에 모델이 소견을 한꺼번에 읊어서, 환자로 짧게 답하라는 안내를 붙인다(nightCheck1208.test.mjs).
+  assert.equal(peTurnNote("배를 눌러 봐도 될까요?", pe), CONSENT_NOTE);
 });
 
 test("진찰 프롬프트: 여러 진찰을 말하면 하나씩 빠짐없이 답한다는 규칙이 있다", () => {
