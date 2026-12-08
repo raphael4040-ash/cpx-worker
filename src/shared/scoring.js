@@ -183,7 +183,22 @@ const noteOf = (v) => {
  */
 /** 이 주제의 필수 검사 가운데 학생 계획에서 빠지거나 어긋난 것(모델이 기록 블록에 적은 값). 없으면 빈 문자열. */
 export function missedRequired(record) {
-  return noteOf(record && record.missedRequired).slice(0, 200);
+  return testsOnly(record).slice(0, 200);
+}
+
+// 모델이 필수 검사 칸에 문진 누락("가족력, 과거력 질문 누락")을 적어 Safety Netting 이 "필수 검사 누락"으로 깎였다(2026-12-08 밤 점검).
+// 검사 낱말 없이 문진·병력만 말하는 조각은 뺀다. 나쁜 소식 전하기는 이 칸이 '꼭 전해야 할 내용'이라 그대로 둔다.
+const HISTORY_ITEM = /질문|문진|병력|과거력|가족력|사회력|약물력|복용력|투약력|월경력|ICE|생각|걱정|기대|물어|묻|확인하지\s*않/;
+const TEST_WORD = /검사|촬영|CT|MRI|X-?ray|엑스레이|초음파|심전도|ECG|EKG|혈액|소변|배양|내시경|생검|조직|수치|CRP|ESR|hCG|β|TSH|혈당|당화|PSA|선별|평가\s*도구|척도|설문|심리|투과|조영|스캔|천자/i;
+function testsOnly(record) {
+  const note = noteOf(record && record.missedRequired);
+  if (!note || isBadNews(record)) return note;
+  const parts = note.split(/\s*[,，/;·]\s*|\s+및\s+|\s+그리고\s+/).filter(Boolean);
+  const kept = parts.filter((x) => TEST_WORD.test(x) || !HISTORY_ITEM.test(x));
+  // 앞 조각("가족력")이 뒤 조각("과거력 질문 누락")의 꼬리말에 기대는 경우가 있어, 문진 조각이 하나라도 있으면 꼬리말 없는 이름만 남은 것도 뺀다
+  const histAny = parts.some((x) => !TEST_WORD.test(x) && HISTORY_ITEM.test(x));
+  const final = histAny ? kept.filter((x) => TEST_WORD.test(x)) : kept;
+  return final.length === parts.length ? note : final.join(", ");
 }
 
 // "나쁜 소식 전하기"(12)는 신체진찰이 없고(II 는 해당없음·만점), 공통 칸 몇 개를 SPIKES 항목으로 바꿔 채점한다
@@ -205,7 +220,7 @@ export function reconcileRecord(record) {
       if (from) changes.push({ key: k, label: SECTIONS.flatMap((s) => s.items).find(([x]) => x === k)?.[1] || k, from, to: "N", reason: "신체진찰이 없는 주제라 해당없음(만점)" });
     }
   }
-  const missed = noteOf(record.missedRequired);
+  const missed = testsOnly(record);
   // 빠진 필수 내용은 보통 Safety Netting(검사 계획) 칸이지만, 나쁜 소식 전하기는 '다음 단계 설명'(D)이 pmh 칸이다.
   const missedKey = badNews ? "pmh" : "safety";
   if (missed && record.marks && normMark(record.marks[missedKey]) === "O") {
@@ -269,6 +284,8 @@ const ORDER = { X: 0, "△": 1, O: 2 };
 const NO_SYSTEMIC_TOPICS = new Set([
   "가정폭력", "성폭력", "자살", "물질오남용", "음주 상담", "금연 상담", "예방접종", "산전 진찰",
   "성장 지연", "발달 지연", "나쁜 소식 전하기",
+  // 의식이 흐린 응급 환자(과다복용·저혈당·머리 손상)에게 체중 변화를 묻는 것은 핵심이 아니다(2026-12-09 사용자 결정).
+  "의식장애",
 ]);
 
 // 케이스 고유 위험 신호 질문 — 카드의 Red flag 질문(공부 자료 scenarios[].flags[].q)에서 핵심 낱말을 뽑아,
@@ -313,6 +330,25 @@ export function redFlagHits(flagQs, studentTurns) {
  * opts.redFlagQs: 이 주제 카드들의 Red flag 질문 목록 (없으면 이 확인은 건너뛴다).
  * record.marks 를 제자리에서 낮추고, 바꾼 내역 [{label, from, to, reason}] 을 돌려준다.
  */
+/**
+ * 제시된 활력징후 가운데 이상한 값과, 그 항목을 다뤘다고 볼 말. [[이름, 정규식], …]
+ * 통증으로 조금 오른 값(수축기 150 대, 맥박 100 대)은 카드가 일부러 둔 것이라 넣지 않는다.
+ * 13세 미만은 맥박·호흡 기준이 달라 혈압·체온·산소만 본다.
+ */
+export function abnormalVitals(v, age) {
+  if (!v || typeof v !== "object") return [];
+  const n = (x) => (Number.isFinite(Number(x)) ? Number(x) : null);
+  const [sbp, dbp, hr, rr, temp, spo2] = [v.sbp, v.dbp, v.hr, v.rr, v.temp, v.spo2].map(n);
+  const child = Number.isFinite(Number(age)) && Number(age) < 13;
+  const out = [];
+  if ((sbp != null && (sbp >= 160 || sbp < 90)) || (dbp != null && dbp >= 100)) out.push([`혈압 ${sbp}/${dbp}`, /혈압/]);
+  if (temp != null && (temp >= 37.8 || temp < 35.5)) out.push([`체온 ${temp}`, /체온|발열|미열|고열|저체온|해열|열(?:이|은|도|나|을|은요|이요|감|\s*나)/]);
+  if (!child && hr != null && (hr >= 110 || hr < 50)) out.push([`맥박 ${hr}`, /맥박|심박|빈맥|서맥|두근|심장이?\s*(?:빨리|빠르|느리|천천)/]);
+  if (!child && rr != null && (rr >= 24 || rr < 10)) out.push([`호흡 ${rr}`, /호흡|숨/]);
+  if (spo2 != null && spo2 <= 93) out.push([`산소포화도 ${spo2}`, /산소|포화도/]);
+  return out;
+}
+
 export function auditMarks(record, history, opts = {}) {
   const marks = record && record.marks;
   if (!marks || !Array.isArray(history)) return [];
@@ -427,6 +463,14 @@ export function auditMarks(record, history, opts = {}) {
     }
   }
 
+  // 활력징후 — 지시문으로 제시되니 재지 않아도 O 지만, 이상한 값이 있으면 그 항목을 대화 어디에서든 한 번은 다뤄야 한다.
+  // 정상 값은 말하지 않아도 된다(2026-12-09 사용자 결정). 모델은 194/96·맥박 102 를 한마디도 안 다뤄도
+  // "제시된 활력징후 확인 및 고려"라고 지어내 O 를 줬다(2026-12-08 밤 면담 점검).
+  if (peStart >= 0) {
+    const missed = abnormalVitals(opts.vitals, opts.age).filter(([, re]) => !any(re));
+    if (missed.length) cap("vitals", "△", `이상 활력징후(${missed.map(([n]) => n).join(", ")})를 대화에서 다루지 않음`);
+  }
+
   if (peStart >= 0) {
     // 진찰 신호 직전 말부터 첫 진찰 동작까지에서 설명·동의를 찾는다 — 진찰이 끝난 뒤의
     // "피검사 해볼게요" 같은 말은 진찰 전 동의가 아니다.
@@ -463,6 +507,40 @@ export function reconcileTotal(shown, scored) {
   return String(shown || "").replace(re, (_m, lead) => `${lead}총점: ${scored.total}점 (${scored.grade})`);
 }
 
+// 따옴표 인용이 대화에 실제로 있는가 — 띄어쓰기·문장부호를 빼고 비교하고, 조사 한두 글자 차이는 글자쌍 겹침(85%)으로 봐준다.
+const flatQ = (t) => String(t || "").replace(/[\s.,!?…~"'“”‘’()（）[\]·:：;\-]/g, "").toLowerCase();
+function quoteInTalk(q, talks) {
+  const parts = String(q).split(/…|\.\.\./).map(flatQ).filter((x) => x.length >= 4);
+  if (!parts.length) return true;
+  const pairs = (t) => { const out = new Set(); for (let i = 0; i < t.length - 1; i++) out.add(t.slice(i, i + 2)); return out; };
+  return parts.every((p) => {
+    if (talks.some((t) => t.includes(p))) return true;
+    const want = [...pairs(p)];
+    return talks.some((t) => { const have = pairs(t); return want.filter((x) => have.has(x)).length / want.length >= 0.85; });
+  });
+}
+/**
+ * 항목 판정 줄(O·△)의 근거 인용 가운데 대화에 없는 말은 뺀다. 나쁜 소식 평가가 학생이 하지 않은 말과 환자가 하지 않은 말을
+ * 따옴표로 인용해 근거로 삼았다(2026-12-08 밤 면담 점검). 개선점·잘한 점의 "이렇게 물어보세요" 예시 문장은 건드리지 않는다.
+ */
+export function dropFakeQuotes(text, history) {
+  const talks = (history || []).filter((h) => !CUE.test(String(h.text || ""))).map((h) => flatQ(h.text));
+  const stop = String(text).search(/^[ \t>#*\d.]*(?:\*\*)?\s*(잘한\s*점|개선점|복습|대화 확인으로 조정)/m);
+  const head = stop < 0 ? String(text) : String(text).slice(0, stop);
+  const tail = stop < 0 ? "" : String(text).slice(stop);
+  const fixed = head.split("\n").map((line) => {
+    if (!/[:：]\s*(?:\*\*)?\s*(?:O|△)(?![A-Za-z가-힣])/.test(line)) return line;
+    let dropped = false;
+    const out = line.replace(/\s*\(?\s*["“]([^"”\n]{2,200})["”]\s*\)?/g, (m, q) => {
+      if (quoteInTalk(q, talks)) return m;
+      dropped = true;
+      return "";
+    });
+    return dropped ? out.replace(/\s*[,，]\s*(?=[,，)]|$)/g, "").replace(/\(\s*\)/g, "").trimEnd() + " (인용한 말이 대화에 없어 뺌)" : line;
+  });
+  return fixed.join("\n") + tail;
+}
+
 export function reconcileNarrative(shown, record, history, changes = []) {
   let text = String(shown || "");
   // 모델이 줄 앞에 목록 기호(-, *, •, 번호)나 굵은 글씨(**)를 붙이는 일이 있다. 화면에선 마크다운이라 안 보인다.
@@ -489,6 +567,8 @@ export function reconcileNarrative(shown, record, history, changes = []) {
       text = head + kept.join("\n");
     }
   }
+
+  if (Array.isArray(history)) text = dropFakeQuotes(text, history);
 
   const marks = record && record.marks;
   if (marks && normMark(marks.ice) === "O" && Array.isArray(history)) {
