@@ -90,6 +90,8 @@ export function prepareInterview(body, { admin = false } = {}) {
   const flags = { noPE: !!resolved._noPhysicalExam, procedure: !!resolved._procedureCase };
   return {
     topic: resolvedCase.topic,
+    // 환자 답에서 진단명을 찾아 지울 때만 쓴다 (dxGuard.js). 브라우저로는 내려주지 않는다.
+    dx: resolvedCase.dx,
     prompt: (phase) => buildSystemPrompt(resolvedCase, { ...flags, phase }),
     // 진찰 단계를 모델 없이 답할 때 쓴다 (aiRoutes.js · peMatch.js).
     pe: { vitals: (resolvedCase.pe || {}).vitals || null, findings: (resolvedCase.pe || {}).findings || null, ...(flags.noPE ? { noPE: true } : {}) },

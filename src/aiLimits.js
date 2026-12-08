@@ -5,7 +5,8 @@
 
 const MAX_USER_TURNS = 60;
 const MAX_MESSAGE_CHARS = 1500;
-const MAX_TOTAL_CHARS = 40000;
+// 60마디 면담도 1만 2천 자 안팎이다. 4만 자를 받던 때는 한 요청이 300뉴런 가까이 들어 몇십 번이면 하루 공용 한도가 찼다(2026-12-08).
+const MAX_TOTAL_CHARS = 20000;
 
 // 모델별 뉴런 단가 [입력, 출력] (100만 토큰당). https://developers.cloudflare.com/workers-ai/platform/pricing/
 // 목록에 없는 모델은 보수적으로 비싼 쪽(FALLBACK_RATE)으로 센다.
