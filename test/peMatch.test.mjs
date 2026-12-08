@@ -235,3 +235,11 @@ test("산전 진찰의 자궁저 높이는 새 사전에 걸리지 않는다", (
     assert.equal(mf("손가락으로 코 만져 보세요.", fnd("45-skin-rash", "rash-sle")), null);
   });
 }
+
+test("\"진찰\" 신호에는 활력징후를 다시 읽지 않고, 재겠다고 하면 그때 숫자를 답한다", async () => {
+  const { peLocalReply, PE_START_REPLY } = await import("../src/peMatch.js");
+  const pe = { vitals: { sbp: 120, dbp: 80, hr: 78, rr: 16, temp: 36.8, spo2: 98 }, findings: {} };
+  assert.equal(peLocalReply("진찰", pe), PE_START_REPLY);
+  assert.doesNotMatch(PE_START_REPLY, /\d/);
+  assert.match(peLocalReply("활력징후 재겠습니다.", pe), /혈압 120\/80/);
+});

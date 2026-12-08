@@ -273,7 +273,7 @@ export function matchFindings(text, findings) {
   return [...matched].map((key) => ({ key, text: findings[key] }));
 }
 
-/** "진찰" 신호 직후 응답 — 활력징후만 괄호로 (프롬프트 "신체진찰 모드" 규칙과 같다). */
+/** 학생이 활력징후를 재겠다고 했을 때의 답 — 활력징후만 괄호로. */
 export function vitalsReply(vitals) {
   if (!vitals || !("sbp" in vitals)) return null;
   return `(혈압 ${vitals.sbp}/${vitals.dbp} mmHg, 맥박 ${vitals.hr}회/분, 호흡 ${vitals.rr}회/분, 체온 ${vitals.temp}℃, 산소포화도 ${vitals.spo2}%)`;
@@ -320,11 +320,17 @@ export function examClauses(text) {
 
 /**
  * 진찰 단계에서 모델 없이 답할 수 있으면 그 답을, 아니면 null.
- *   - "진찰" 신호, 또는 "활력징후 측정하겠습니다"처럼 활력징후만 재는 말 → 활력징후 숫자.
+ *   - "진찰" 신호 → 진찰 시작 안내(PE_START_REPLY). "활력징후 측정하겠습니다"처럼 활력징후만 재는 말 → 활력징후 숫자.
  *     (모델이 "(활력징후 측정: 특이소견 없음)"이라고 숫자를 빼고 답한 일이 있었다 — 2026-12-03 다뇨 면담.)
  *   - 여러 진찰을 한 번에 말했으면 마디마다 맞춰 보고, 모든 마디가 확실할 때만 모아서 답한다.
  *     한 마디라도 애매하면 전체 문장으로 예전처럼 맞춰 보고(활력징후가 섞였으면 그것도 안 하고) 모델에 넘긴다.
  */
+/**
+ * "진찰" 신호의 고정 답. 활력징후는 면담 화면 지시문에 늘 떠 있어서 다시 읽지 않는다(2026-12-08 사용자 결정).
+ * 학생이 "활력징후 재겠습니다"처럼 재겠다고 하면 그때 숫자를 답한다(아래 isVitalsAsk).
+ */
+export const PE_START_REPLY = "(진찰을 시작합니다. 활력징후는 지시문에 있습니다. 진찰할 부위와 방법을 말씀하세요.)";
+
 /** 신체진찰이 없는 카드("나쁜 소식 전하기")에서 "진찰"을 입력했을 때의 고정 답. */
 export const NO_PE_REPLY = "(이 케이스는 신체진찰 항목이 없습니다. 면담을 이어 가세요.)";
 
@@ -333,7 +339,7 @@ export function peLocalReply(text, pe) {
   const t = String(text || "").trim();
   // 진찰 소견이 없는 카드 — "진찰" 신호에만 고정 안내를 하고, 나머지 말은 모델이 환자로 답한다.
   if (pe.noPE) return /^진찰$/.test(t) ? NO_PE_REPLY : null;
-  if (/^진찰$/.test(t)) return vitalsReply(pe.vitals);
+  if (/^진찰$/.test(t)) return PE_START_REPLY;
   if (!t || ASKING.test(t)) return null;
   const findings = pe.findings || {};
   const clauses = examClauses(t);
