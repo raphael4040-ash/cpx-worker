@@ -356,3 +356,17 @@ export function isUnlimitedUser(uid, cfg, env) {
     .filter(Boolean)
     .includes(uid);
 }
+
+/**
+ * 시작 화면에서 AI(운영자 Gemini)를 골라 면담할 수 있는 계정인가. 관리자와 env.AI_TESTER_UIDS(쉼표 구분)에 적힌 계정이다.
+ * 2026-12-08 사용자 결정: 연습·점검 계정도 운영자 계정으로 바꿔 로그인하지 않고 같은 경로를 시험한다. 학생은 안 된다.
+ */
+export function isTesterUser(uid, cfg, env) {
+  if (!uid) return false;
+  if (cfg && uid === cfg.ownerUid) return true;
+  return String(env?.AI_TESTER_UIDS || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .includes(uid);
+}
