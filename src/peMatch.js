@@ -65,6 +65,11 @@ const SYNONYMS = [
   [/맥머리|McMurray/i, ["McMurray", "맥머리"]],
   [/라흐만|Lachman|전방\s*당김|앞\s*서랍/i, ["Lachman", "라흐만", "전방", "당김"]],
   [/호만|Homan/i, ["Homan", "호만"]],
+  // 손목·발등 맥박을 양쪽으로 짚는 것은 말초 맥박 진찰이다. 사전에 없어서 "양쪽 손목 맥박을 동시에 만져 보겠습니다"가
+  // 활력징후(맥박 수)로 읽혀 대동맥박리의 핵심 소견("우측 요골동맥이 약하게 만져짐")이 빠졌다(2026-12-08 밤 면담 점검).
+  [/(?:손목|요골|발등|족배|말초|양쪽|양측|좌우)\s*(?:동맥\s*)?(?:의\s*)?맥박|맥박을?\s*(?:양쪽|양측|좌우)|요골\s*동맥/, ["말초", "동맥", "맥박"]],
+  // "맥박을 만져 보겠습니다" — 카드의 "맥박 촉진"(심방세동의 불규칙 맥 등) 칸. 그런 칸이 없으면 못 맞춘 부위로 남아 활력징후로 넘어간다.
+  [/맥박/, ["맥박"]],
   // "힘을 빼세요", "힘드시면", "힘을 줘 보세요"는 근력 검사가 아니다.
   [/근력|힘(?!을?\s*(?:빼|주|줘)|들|드)/, ["근력"]],
   [/감각/, ["감각"]],
@@ -165,6 +170,11 @@ function concepts(text) {
 
 /** 학생이 진찰 동작이 아니라 허락을 구하거나 설명하는 말이면 환자 반응이 필요하다 — 모델에 넘긴다. */
 const ASKING = /(될까요|괜찮으|괜찮을|해도 되|하셔도|동의|설명|불편하시면|아프시면|\?)\s*\)?\s*$/;
+// 문장 끝이 아니어도 허락을 구하는 말 — "배와 옆구리를 보고 만져볼 텐데 괜찮으실까요? 불편하면 말씀해 주세요."는
+// 끝이 "주세요."라서 ASKING 에 안 걸려 늑골척추각 압통이 진찰 전에 나갔다(2026-12-08 밤 면담 점검).
+export const CONSENT_ASK = /(될까요|되겠습니까|되나요|괜찮으(?:시|세|실)|괜찮을까요|괜찮겠|해도\s*되|봐도\s*되|허락|동의)/;
+// 진찰을 마친 뒤의 설명 — 진단·검사·치료를 말하며 소견 이름("양팔 혈압 차이가 있어서")을 꺼내도 진찰 동작이 아니다.
+export const EXPLAINING = /(의심|가능성이|가능성도|진단(?:은|이|으로|명)|때문에|때문인|있어서|보여서|보입니다|생각됩니다|같습니다|설명드리|치료|입원|수술(?:이|을)\s*(?:필요|해야|받)|처방|약을\s*(?:드리|쓰|처방))/;
 
 /**
  * 학생 말에 맞는 소견을 찾는다. 확실할 때만 [{key, text}] 를, 아니면 null 을 돌려준다.
@@ -175,8 +185,12 @@ const ASKING = /(될까요|괜찮으|괜찮을|해도 되|하셔도|동의|설�
  *   - 학생이 말한 부위 중 하나라도 맞는 소견이 없으면 null — 일부만 답하면 나머지 진찰이
  *     조용히 사라진다. 소견에 없는 진찰은 모델이 "특이소견 없음"으로 답한다.
  */
+// "양쪽 팔 혈압", "두 팔 혈압"은 카드의 "양팔 혈압" 칸이다 — 띄어 쓰거나 "쪽"을 넣으면 이름이 안 맞아 모델로 넘어갔고,
+// 모델은 양팔 값을 지어내며 좌우를 뒤집었다(2026-12-08 밤 면담 점검, 대동맥박리).
+const ARMS = /양\s*쪽\s*팔|양\s+팔|두\s*팔|좌우\s*팔|팔\s*양쪽/g;
 export function matchFindings(text, findings) {
   if (!text || !findings || ASKING.test(text.trim())) return null;
+  text = text.replace(ARMS, "양팔");
   const keys = Object.keys(findings);
   const matched = new Set();
   const direct = keys.filter((k) => {
@@ -283,12 +297,19 @@ export function vitalsReply(vitals) {
 // 모델이 문장을 다시 쓸 때는 가려졌지만, 서버가 값을 그대로 읽어 주면 학생에게 그대로 보인다.
 const AUTHOR_NOTE = /\s*\([^()]*(?:맞춘다|맞춰|뽑은|슬롯|채운다|채워|작성자|모델이|프롬프트)[^()]*\)/g;
 
+/** 소견 값이 활력징후 값을 가리키면("차이는 활력징후의 양팔 수축기압 차이 값") 숫자로 채운다. 지시문(interviewPrompt.js)도 같은 함수를 쓴다. */
+export function fillVitalsRefs(text, vitals) {
+  const t = String(text);
+  if (vitals && "armDiff" in vitals && /양팔 수축기압 차이/.test(t)) return t.replace(/\(차이는[^)]*\)/, `(차이 ${vitals.armDiff} mmHg)`);
+  return t;
+}
+
 /** 맞춘 소견을 서술자 톤으로 붙인다. 양팔 혈압 차이처럼 활력징후 값을 가리키는 소견은 숫자를 채운다. */
 export function findingsReply(matches, vitals) {
   return matches
     .map(({ key, text }) => {
       let t = String(text);
-      if (vitals && "armDiff" in vitals && /양팔 수축기압 차이/.test(t)) t = t.replace(/\(차이는[^)]*\)/, `(차이 ${vitals.armDiff} mmHg)`);
+      t = fillVitalsRefs(t, vitals);
       t = t.replace(AUTHOR_NOTE, "").trim();
       return `(${key}: ${t})`;
     })
@@ -299,7 +320,7 @@ export function findingsReply(matches, vitals) {
 const VITALS_WORDS = /활력\s*징후|바이탈|혈압|맥박|체온|호흡수|산소\s*포화도/g;
 // 재는 동작이 있어야 한다 — "혈압이 높으셔서 걱정이네요" 같은 말에 활력징후를 읽지 않는다.
 const VITALS_VERB = /재|잴|측정|확인|체크|볼게|보겠|봐|보고|부터/;
-const VITALS_SPECIAL = /기립|일어서|일어나|누워|양팔|양쪽\s*팔|반대|다시|재측정|안정\s*후|분\s*쉬|팔\s*혈압/;
+const VITALS_SPECIAL = /기립|일어서|일어나|누워|양팔|양쪽|양측|좌우|두\s*팔|반대|다시|재측정|안정\s*후|분\s*쉬|팔\s*혈압|손목|요골|발등|족배|말초|동시에/;
 /** 이 말(한 마디)이 활력징후만 재겠다는 말인가 — 다른 진찰 부위가 섞여 있으면 아니다. */
 export function isVitalsAsk(text) {
   const t = String(text || "");
@@ -340,7 +361,7 @@ export function peLocalReply(text, pe) {
   // 진찰 소견이 없는 카드 — "진찰" 신호에만 고정 안내를 하고, 나머지 말은 모델이 환자로 답한다.
   if (pe.noPE) return /^진찰$/.test(t) ? NO_PE_REPLY : null;
   if (/^진찰$/.test(t)) return PE_START_REPLY;
-  if (!t || ASKING.test(t)) return null;
+  if (!t || ASKING.test(t) || CONSENT_ASK.test(t) || EXPLAINING.test(t)) return null;
   const findings = pe.findings || {};
   const clauses = examClauses(t);
   const out = [];
@@ -368,18 +389,31 @@ export function peLocalReply(text, pe) {
   return hit ? findingsReply(hit, pe.vitals) : null;
 }
 
+/** 이 마디가 진찰 동작으로 보이는가 — 부위·동작 낱말이 있거나 활력징후를 재는 말. "검사 진행하겠습니다", "수고하셨습니다"는 아니다. */
+function isExamClause(c) {
+  return conceptGroups(c).length > 0 || new RegExp(VITALS_WORDS.source).test(c);
+}
+
 /**
  * 모델에 넘기는 진찰 턴에 붙일 한 줄. 여러 진찰을 한 문장에 묶어 말하면 모델이 앞의 하나만 답하거나
  * (유방 시진·촉진·흉벽 중 시진만), 아까 낸 활력징후를 다시 읽었다(손 떨림·땀·갑상선 촉진에 활력징후만) — 2026-12-03 면담.
  * 학생이 말한 진찰을 마디로 나열하고, 서버가 확실히 맞춘 소견은 그대로 넣게 한다.
  */
+export const CONSENT_NOTE =
+  "[진찰 안내 — 학생에게 보이지 않음] 학생이 진찰 허락을 구하거나 진찰할 내용을 미리 설명했다. 환자(보호자)로서 짧게 답한다(예: \"네, 괜찮아요.\"). " +
+  "아직 진찰 소견 괄호는 쓰지 않는다 — 소견은 학생이 실제로 진찰할 때 쓴다.";
 export function peTurnNote(text, pe) {
   if (pe && pe.noPE) return "";
   const t = String(text || "").trim();
-  if (!t || ASKING.test(t)) return "";
-  const clauses = examClauses(t);
+  if (!t) return "";
+  // 허락을 구하는 말에 모델이 소견을 한꺼번에 읊었다("…심장 소리를 들어볼게요. 괜찮으시죠?"에 결막·구강·심음·폐음, 2026-12-08).
+  if (CONSENT_ASK.test(t) || ASKING.test(t)) return CONSENT_ASK.test(t) ? CONSENT_NOTE : "";
+  // 진찰 뒤 설명·교육·인사에는 진찰 안내를 붙이지 않는다. 붙이면 마디마다 "(…: 특이소견 없음)"을 달았다
+  // ("응급 치료를 시작하고 … 입원하셔야 합니다"에 세 줄 모두 특이소견 없음, 2026-12-08 밤 면담 점검).
+  if (EXPLAINING.test(t)) return "";
+  const clauses = examClauses(t).filter(isExamClause);
   const joined = /(?:과|와|및|이랑|랑|하고|이나|거나)\s+\S/.test(t);
-  if (clauses.length < 2 && !joined) return "";
+  if (!clauses.length || (clauses.length < 2 && !joined)) return "";
   const known = [];
   const seen = new Set();
   for (const c of clauses) {

@@ -169,7 +169,8 @@ export function withTurnReminder(messages, systemPrompt) {
 const PE_ACTION = /(청진|촉진|타진|시진|눌러|누르|만져|두드|들어\s*볼|볼게|보겠|확인할게|확인하겠|검사할게|검사하겠|움직여|숙여|들어\s*올|재고|잴게)/;
 export function isPeActionTurn(text) {
   const t = String(text || "").trim();
-  return PE_ACTION.test(t) && !/(될까요|괜찮으세요|괜찮을까요|\?)\s*$/.test(t);
+  // 문장 끝이 아니어도 허락을 구하면 환자가 답한다 — "…괜찮으실까요? 불편하면 말씀해 주세요." (peMatch.js CONSENT_ASK 와 같은 말, 2026-12-08)
+  return PE_ACTION.test(t) && !/(될까요|괜찮으세요|괜찮을까요|\?)\s*$/.test(t) && !/(될까요|되겠습니까|괜찮으(?:시|세|실)|괜찮을까요|괜찮겠|해도\s*되|봐도\s*되|허락|동의)/.test(t);
 }
 
 /**
@@ -270,7 +271,8 @@ export const GREETING_REPLIES = ["안녕하세요.", "네, 안녕하세요.", "�
 
 // 마지막 인사만 하는 말 — "수고하셨습니다", "안녕히 가세요", "감사합니다"를 한두 개 이어 말한 것뿐.
 // 환자는 인사만 받으면 된다 — 모델을 부르면 진찰 소견표까지 든 긴 지시문을 한 번 더 읽힌다.
-const CLOSING_PART = /^(?:네|자|그럼|오늘)?[,\s]*(?:수고\s*(?:하셨습니다|하셨어요|하세요)|안녕히\s*(?:가|계)\s*세요|감사합니다|고맙습니다|조심히\s*가세요|들어가세요)[.!~\s]*$/;
+// "수고했어요", "와 줘서 고마워요"(청소년 면담)도 인사다 — 진찰 단계에서 모델로 넘어가 "(진찰 소견: 학생이 별도의 진찰을 시행하지 않았습니다.)"가 나왔다(2026-12-08).
+const CLOSING_PART = /^(?:네|자|그럼|오늘)?[,\s]*(?:수고\s*(?:하셨습니다|하셨어요|하세요|했어요|많으셨습니다|많으셨어요)|안녕히\s*(?:가|계)\s*세요|감사합니다|감사해요|고맙습니다|고마워요|(?:와|오셔|와\s*주셔|와\s*줘)\s*서?\s*(?:감사합니다|고맙습니다|고마워요|감사해요)|조심히\s*가세요|들어가세요)[.!~\s]*$/;
 export const CLOSING_REPLIES = ["네, 감사합니다.", "네, 수고하셨습니다.", "감사합니다. 안녕히 계세요."];
 export function isClosingTurn(messages) {
   if (!Array.isArray(messages) || !messages.some((m) => m.role === "assistant")) return false; // 첫 마디는 아니다
