@@ -76,3 +76,13 @@ test("의식장애 GCS 점수가 서술과 맞는다 (부르면 눈 뜸=눈 3, �
   assert.doesNotMatch(raw, /큰 소리로 부르면 잠깐 눈을 뜨고 웅얼거리다 곧 감는다\. GCS 눈 2점, 언어 3점/);
   assert.match(raw, /큰 소리로 부르면 잠깐 눈을 뜨고 웅얼거리다 곧 감는다\. GCS 눈 3점, 언어 2점, 운동 5점으로 10점/);
 });
+
+test("평가 보정: 지시문의 이상 활력징후를 대화에서 다루지 않으면 활력징후 칸을 △ 로 (2026-12-09)", async () => {
+  const { auditEval } = await import("../src/evalAudit.js");
+  const marks = { intro: "O", hpi: "O", ice: "O", redflag: "O", pmh: "O", safety: "O", consent: "O", vitals: "O", pe1: "O", pe2: "O", rapport: "O", order: "O", empathy: "O", summary: "O", language: "O", closing: "O" };
+  const reply = "채점\n```cpx-record\n" + JSON.stringify({ topic: "가슴통증", marks }) + "\n```";
+  const msgs = [{ role: "user", text: "안녕하세요, 의사 김민수입니다." }, { role: "assistant", text: "네." }, { role: "user", text: "진찰" }, { role: "assistant", text: "(진찰을 시작합니다.)" }, { role: "user", text: "심장 청진하겠습니다." }, { role: "assistant", text: "(심음 청진: 정상)" }, { role: "user", text: "평가" }];
+  const out = auditEval(reply, msgs, { vitals: { sbp: 194, dbp: 96, hr: 102, rr: 18, temp: 36.7, spo2: 97 }, age: 68 });
+  assert.equal(out.record.marks.vitals, "△");
+  assert.equal(auditEval(reply, msgs, {}).record.marks.vitals, "O");
+});

@@ -313,6 +313,25 @@ export function redFlagHits(flagQs, studentTurns) {
  * opts.redFlagQs: 이 주제 카드들의 Red flag 질문 목록 (없으면 이 확인은 건너뛴다).
  * record.marks 를 제자리에서 낮추고, 바꾼 내역 [{label, from, to, reason}] 을 돌려준다.
  */
+/**
+ * 제시된 활력징후 가운데 이상한 값과, 그 항목을 다뤘다고 볼 말. [[이름, 정규식], …]
+ * 통증으로 조금 오른 값(수축기 150 대, 맥박 100 대)은 카드가 일부러 둔 것이라 넣지 않는다.
+ * 13세 미만은 맥박·호흡 기준이 달라 혈압·체온·산소만 본다.
+ */
+export function abnormalVitals(v, age) {
+  if (!v || typeof v !== "object") return [];
+  const n = (x) => (Number.isFinite(Number(x)) ? Number(x) : null);
+  const [sbp, dbp, hr, rr, temp, spo2] = [v.sbp, v.dbp, v.hr, v.rr, v.temp, v.spo2].map(n);
+  const child = Number.isFinite(Number(age)) && Number(age) < 13;
+  const out = [];
+  if ((sbp != null && (sbp >= 160 || sbp < 90)) || (dbp != null && dbp >= 100)) out.push([`혈압 ${sbp}/${dbp}`, /혈압/]);
+  if (temp != null && (temp >= 37.8 || temp < 35.5)) out.push([`체온 ${temp}`, /체온|발열|미열|고열|저체온|해열|열(?:이|은|도|나|을|은요|이요|감|\s*나)/]);
+  if (!child && hr != null && (hr >= 110 || hr < 50)) out.push([`맥박 ${hr}`, /맥박|심박|빈맥|서맥|두근|심장이?\s*(?:빨리|빠르|느리|천천)/]);
+  if (!child && rr != null && (rr >= 24 || rr < 10)) out.push([`호흡 ${rr}`, /호흡|숨/]);
+  if (spo2 != null && spo2 <= 93) out.push([`산소포화도 ${spo2}`, /산소|포화도/]);
+  return out;
+}
+
 export function auditMarks(record, history, opts = {}) {
   const marks = record && record.marks;
   if (!marks || !Array.isArray(history)) return [];
@@ -425,6 +444,14 @@ export function auditMarks(record, history, opts = {}) {
     if (!acts.some((t) => CHECKS.examAct.test(t) || PAREN_EXAM.test(t))) {
       for (const k of ["pe1", "pe2"]) cap(k, "X", "진찰 신호 뒤에 진찰 동작 발화 없음");
     }
+  }
+
+  // 활력징후 — 지시문으로 제시되니 재지 않아도 O 지만, 이상한 값이 있으면 그 항목을 대화 어디에서든 한 번은 다뤄야 한다.
+  // 정상 값은 말하지 않아도 된다(2026-12-09 사용자 결정). 모델은 194/96·맥박 102 를 한마디도 안 다뤄도
+  // "제시된 활력징후 확인 및 고려"라고 지어내 O 를 줬다(2026-12-08 밤 면담 점검).
+  if (peStart >= 0) {
+    const missed = abnormalVitals(opts.vitals, opts.age).filter(([, re]) => !any(re));
+    if (missed.length) cap("vitals", "△", `이상 활력징후(${missed.map(([n]) => n).join(", ")})를 대화에서 다루지 않음`);
   }
 
   if (peStart >= 0) {
