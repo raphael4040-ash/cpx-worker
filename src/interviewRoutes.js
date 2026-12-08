@@ -101,7 +101,7 @@ export function prepareInterview(body, { admin = false } = {}) {
     // 첫 대사 후보 — 내원 이유를 처음 물었을 때 모델 없이 쓴다 (aiLimits.js isOpeningTurn).
     openings,
     // 면담 화면 지시문(이름·나이·성별·내원 사유·활력징후·과제). 진단은 담지 않는다 (doorNote.js).
-    door: doorNote(resolvedCase, { noPE: flags.noPE, openings }),
+    door: doorNote(resolvedCase, { noPE: flags.noPE }),
     // 정형 문진 질문(이름·나이·직업·술·담배·약 알레르기)을 모델 없이 답할 때 쓴다 (historyMatch.js).
     hx: historyFacts(kase, resolvedCase, fileKey),
     // 환자 답을 소리로 읽을 때 목소리 성별·나이를 맞추는 데만 쓴다 (cpx-tracker docs/voice.js).
