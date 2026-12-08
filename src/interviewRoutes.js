@@ -14,6 +14,7 @@
 import { redFlagQuestions } from "./evalAudit.js";
 import { buildCase, caseToPrompt, speakerOf } from "./sampleCase.js";
 import { buildSystemPrompt } from "./interviewPrompt.js";
+import { doorNote } from "./doorNote.js";
 import { historyFacts } from "./historyMatch.js";
 import indexData from "./cases/index.json";
 import { pickScenarioId, scenarioList } from "./scenarioPick.js";
@@ -50,6 +51,7 @@ export async function handleInterviewStart(request, env, cors) {
       model: env.GEMINI_MODEL || DEFAULT_MODEL,
       safetySettings: SAFETY_SETTINGS,
       speaker: prepared.speaker,
+      door: prepared.door,
     },
     200,
     cors
@@ -88,6 +90,7 @@ export function prepareInterview(body, { admin = false } = {}) {
   }
   const resolvedCase = caseToPrompt(kase);
   const flags = { noPE: !!resolved._noPhysicalExam, procedure: !!resolved._procedureCase };
+  const openings = Array.isArray((resolvedCase.scenario || {}).opening) ? resolvedCase.scenario.opening : [];
   return {
     topic: resolvedCase.topic,
     // 환자 답에서 진단명을 찾아 지울 때만 쓴다 (dxGuard.js). 브라우저로는 내려주지 않는다.
@@ -96,7 +99,9 @@ export function prepareInterview(body, { admin = false } = {}) {
     // 진찰 단계를 모델 없이 답할 때 쓴다 (aiRoutes.js · peMatch.js).
     pe: { vitals: (resolvedCase.pe || {}).vitals || null, findings: (resolvedCase.pe || {}).findings || null, ...(flags.noPE ? { noPE: true } : {}) },
     // 첫 대사 후보 — 내원 이유를 처음 물었을 때 모델 없이 쓴다 (aiLimits.js isOpeningTurn).
-    openings: Array.isArray((resolvedCase.scenario || {}).opening) ? resolvedCase.scenario.opening : [],
+    openings,
+    // 면담 화면 지시문(이름·나이·성별·내원 사유·활력징후·과제). 진단은 담지 않는다 (doorNote.js).
+    door: doorNote(resolvedCase, { noPE: flags.noPE, openings }),
     // 정형 문진 질문(이름·나이·직업·술·담배·약 알레르기)을 모델 없이 답할 때 쓴다 (historyMatch.js).
     hx: historyFacts(kase, resolvedCase, fileKey),
     // 환자 답을 소리로 읽을 때 목소리 성별·나이를 맞추는 데만 쓴다 (cpx-tracker docs/voice.js).
