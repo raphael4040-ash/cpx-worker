@@ -9,6 +9,7 @@
  * 플러그인을 폐기하면서 2026-11-21 에 없앴다 (연결 코드·tokenVersion 도 함께 쓰지 않는다).
  */
 import { handleInterviewStart } from "./interviewRoutes.js";
+import { handleFriendStart, handleFriendDoor } from "./friendRoutes.js";
 import { handleAiStart, handleAiChat, handleAiHandoff, handleAiStatus, handleAiUsage, handleAiUsageHistory, handleAiUsageDay, handleAiKeys, handleAiLimits, handleAiScenarios } from "./aiRoutes.js";
 import { storeFor, purgeExpired } from "./d1kv.js";
 import { rollupMissing } from "./usageDaily.js";
@@ -96,6 +97,14 @@ async function handle(request, env, CORS) {
         return json({ error: "rate_limited", hint: "요청이 너무 잦습니다. 잠시 후 다시 시도해주세요." }, 429);
       }
       return await handleInterviewStart(request, env, CORS);
+    }
+    // 친구 연습 채점 모드 — 사람이 환자를 맡는다. AI 를 부르지 않는다(friendRoutes.js). 면담 시작과 같은 IP 제한을 쓴다.
+    if (url.pathname === "/interview/friend/start" || url.pathname === "/interview/friend/door") {
+      const ip = request.headers.get("CF-Connecting-IP") || "";
+      if (!(await allowRequest(env.IV_LIMITER, ip, IV_LIMIT))) {
+        return json({ error: "rate_limited", hint: "요청이 너무 잦습니다. 잠시 후 다시 시도해주세요." }, 429);
+      }
+      return url.pathname.endsWith("/start") ? await handleFriendStart(request, env, CORS) : await handleFriendDoor(request, env, CORS);
     }
     // "키 없이 바로" 면담 — Workers AI 무료 한도 안에서만 돈다 (aiRoutes.js 참고).
     if (url.pathname.startsWith("/interview/ai/")) {
