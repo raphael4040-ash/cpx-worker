@@ -15,6 +15,7 @@ import { redFlagQuestions } from "./evalAudit.js";
 import { buildCase, caseToPrompt, speakerOf } from "./sampleCase.js";
 import { buildSystemPrompt } from "./interviewPrompt.js";
 import { doorNote } from "./doorNote.js";
+import { friendCard } from "./friendCard.js";
 import { historyFacts } from "./historyMatch.js";
 import indexData from "./cases/index.json";
 import { pickScenarioId, scenarioList } from "./scenarioPick.js";
@@ -102,6 +103,10 @@ export function prepareInterview(body, { admin = false } = {}) {
     openings,
     // 면담 화면 지시문(이름·나이·성별·내원 사유·활력징후·과제). 진단은 담지 않는다 (doorNote.js).
     door: doorNote(resolvedCase, { noPE: flags.noPE }),
+    // 친구 연습 채점 모드에서 사람이 환자를 맡을 때 읽는 카드(friendCard.js) — /interview/friend/start 만 쓴다.
+    card: () => friendCard(resolvedCase, { noPE: flags.noPE }),
+    topicFile: resolvedCase.topicFile,
+    noPE: flags.noPE,
     // 정형 문진 질문(이름·나이·직업·술·담배·약 알레르기)을 모델 없이 답할 때 쓴다 (historyMatch.js).
     hx: historyFacts(kase, resolvedCase, fileKey),
     // 환자 답을 소리로 읽을 때 목소리 성별·나이를 맞추는 데만 쓴다 (cpx-tracker docs/voice.js).
