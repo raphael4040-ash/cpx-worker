@@ -38,6 +38,11 @@ test("모든 웹 면담 주제의 모든 시나리오: 이름·나이·성별이
 test("진찰 있는 주제는 활력징후 네 가지 숫자, 나쁜 소식은 활력징후 없이 경과·전할 소식", () => {
   const ab = prepareInterview({ topic: "복통" }).door;
   for (const k of ["sbp", "dbp", "hr", "rr", "temp"]) assert.equal(typeof ab.vitals[k], "number", k);
+  // 산소포화도는 시나리오에 있으면 싣는다(평가 보정이 보는 값과 학생이 보는 값을 맞춤)
+  for (let i = 0; i < 20; i++) {
+    const v = prepareInterview({ topic: "호흡곤란" }).door.vitals;
+    if ("spo2" in v) assert.ok(v.spo2 >= 70 && v.spo2 <= 100, JSON.stringify(v));
+  }
   const bn = prepareInterview({ topic: "나쁜 소식 전하기" }).door;
   assert.equal(bn.vitals, undefined);
   assert.ok(bn.background && bn.news, JSON.stringify(bn));

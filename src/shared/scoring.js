@@ -7,6 +7,12 @@
 //
 // 항목과 배점은 cpx-worker/src/interviewPrompt.js 의 CHECKLIST·MARK_KEYS 와 같아야 한다.
 
+// 친구 연습(사람이 채점) 기록 표시 — friend.js 가 기록의 aiModel 에 넣는다.
+// 2026-12-09 사용자 결정: 기록 탭·놓친 항목 카드엔 남기고, 점수 추이·주제별 점수·비교는 AI 채점 기록만으로 계산한다
+// (사람마다 채점 기준이 달라 AI 점수와 한 그래프에 섞이면 추이가 흔들린다).
+export const FRIEND_MODEL = "friend/관찰자 채점";
+export const isFriendRecord = (r) => !!r && r.aiModel === FRIEND_MODEL;
+
 export const SECTIONS = [
   {
     key: "history",
@@ -205,6 +211,14 @@ function testsOnly(record) {
 // (cpx-worker refs/checklists/12-breaking-bad-news.md: A+B→hpi, C→redflag, D 시나리오별 핵심 내용→pmh, E 마무리→safety).
 const BAD_NEWS_TOPICS = new Set(["나쁜 소식 전하기"]);
 const PE_KEYS = ["consent", "vitals", "pe1", "pe2"];
+// 나쁜 소식 전하기는 공통 칸 넷을 SPIKES 항목으로 채점한다(워커 BAD_NEWS_CHECKLIST) — 화면에 보일 이름.
+export const BAD_NEWS = "나쁜 소식 전하기";
+export const BAD_NEWS_LABELS = {
+  hpi: "준비·인식 확인과 소식 전달",
+  redflag: "감정 반응",
+  pmh: "시나리오별 핵심 내용",
+  safety: "마무리",
+};
 const isBadNews = (record) => BAD_NEWS_TOPICS.has(String((record && record.topic) || "").trim());
 
 export function reconcileRecord(record) {
@@ -260,6 +274,10 @@ export const CHECKS = {
   peSummary: /진찰(해\s*보니|한\s*결과|\s*결과|\s*상|에서)|(들어|만져|눌러|살펴|두드려)\s*보니|소견(은|이|으로|상)|(이상|문제)(은|는)?\s*없(었|습|고|네)|정상(이었|입니|이에|이고)/,
   iceIdea: /(원인|생각하세요|생각하시|생각이\s*(드|있)|짚이는|때문인\s*것\s*같|뭐\s*때문|왜\s*그런|이유가\s*(있|짐작)|짐작)/,
   iceConcern: /(걱정|불안|염려|우려|두려)/,
+  // 나쁜 소식 전하기의 ICE — 생각은 "무엇을 알고 있는지"(인식), 기대는 "어디까지 듣고 싶은지"(초대)로 묻는다(SPIKES P·I).
+  // 공통 낱말만 보면 "어떻게 알고 계세요?"·"어느 정도까지 듣고 싶으세요?"를 묻고도 생각·기대 질문 없음으로 깎였다(2026-12-09 점검).
+  iceIdeaBadNews: /(알고\s*계|들으셨|들으신|이해하고\s*계|짐작|예상하(시|셨)|생각하(시|세|셨))/,
+  iceExpectBadNews: /(듣고\s*싶|알고\s*싶|어느\s*정도까지|어디까지|얼마나\s*자세히|자세히\s*(듣|알)|원하시|바라)/,
   iceExpect: /(바라|원하시|원하세요|기대|도움을\s*받|어떤\s*도움|해\s*드렸으면)/,
   summary: /(정리하면|정리해\s*보면|정리해\s*드리|요약하면|요약해\s*보면|말씀하신\s*(내용|걸|것)|이해한\s*(게|것|대로)|다시\s*(한\s*번\s*)?말씀드리면|맞나요|맞으세요|맞으신가요|맞으시죠|맞습니까)/,
   // "수고했어요", "와 줘서 고마워요"(청소년 면담)도 끝인사다 — 2026-12-08 밤 면담 점검에서 끝인사 없음 X 로 깎였다.
@@ -349,6 +367,14 @@ export function abnormalVitals(v, age) {
   return out;
 }
 
+// ICE 세 가지를 묻는 말 [이름, 정규식]. 나쁜 소식 전하기는 인식·초대 질문도 생각·기대로 본다.
+const either = (a, b) => new RegExp(`${a.source}|${b.source}`);
+function iceChecks(badNews) {
+  return badNews
+    ? [["생각(인식)", either(CHECKS.iceIdea, CHECKS.iceIdeaBadNews)], ["걱정", CHECKS.iceConcern], ["기대", either(CHECKS.iceExpect, CHECKS.iceExpectBadNews)]]
+    : [["생각(원인)", CHECKS.iceIdea], ["걱정", CHECKS.iceConcern], ["기대", CHECKS.iceExpect]];
+}
+
 export function auditMarks(record, history, opts = {}) {
   const marks = record && record.marks;
   if (!marks || !Array.isArray(history)) return [];
@@ -413,7 +439,7 @@ export function auditMarks(record, history, opts = {}) {
   if (!badNews && historyQs.length <= 3) cap("hpi", "X", `진찰 전 문진 질문이 ${historyQs.length}개뿐`);
   else if (!badNews && historyQs.length <= 5) cap("hpi", "△", `진찰 전 문진 질문이 ${historyQs.length}개`);
 
-  const ice = [["생각(원인)", CHECKS.iceIdea], ["걱정", CHECKS.iceConcern], ["기대", CHECKS.iceExpect]];
+  const ice = iceChecks(badNews);
   const missingIce = ice.filter(([, re]) => !any(re)).map(([n]) => n);
   if (missingIce.length === 3) cap("ice", "X", "생각·걱정·기대를 묻는 질문 없음");
   else if (missingIce.length) cap("ice", "△", `${missingIce.join("·")} 질문 없음`);
@@ -575,7 +601,7 @@ export function reconcileNarrative(shown, record, history, changes = []) {
     const said = history
       .filter((h) => h.role === "user" && !CUE.test(String(h.text || "")))
       .map((h) => String(h.text || "").replace(/\([^)]*\)/g, " "));
-    const all = [CHECKS.iceIdea, CHECKS.iceConcern, CHECKS.iceExpect].every((re) => said.some((t) => re.test(t)));
+    const all = iceChecks(isBadNews(record)).every(([, re]) => said.some((t) => re.test(t)));
     if (all) text = text.replace(new RegExp(`^(${LEAD}ICE[^:：\\n]*[:：]\\s*(?:\\*\\*)?\\s*O)[^\\n]*$`, "m"), "$1 (생각·걱정·기대를 모두 질문함)");
   }
   return text;
