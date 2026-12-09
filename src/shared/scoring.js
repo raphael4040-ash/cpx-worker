@@ -560,8 +560,8 @@ export function reconcileNarrative(shown, record, history, changes = []) {
     if (at >= 0) {
       const head = text.slice(0, at);
       const tail = text.slice(at).split("\n");
-      // 첫 줄(개선점 제목)은 두고, 그 아래 목록·문장 가운데 올린 항목을 다룬 줄만 뺀다. 다음 제목(대화 확인으로 조정…)에서 멈춘다.
-      let stop = tail.findIndex((l, i) => i > 0 && /^[ \t>#*]*(?:\*\*)?\s*(대화 확인으로 조정|잘한 점|복습)/.test(l));
+      // 첫 줄(개선점 제목)은 두고, 그 아래 목록·문장 가운데 올린 항목을 다룬 줄만 뺀다. 다음 제목(대화 확인으로 조정·임상추론 코칭…)에서 멈춘다.
+      let stop = tail.findIndex((l, i) => i > 0 && /^[ \t>#*\d.]*(?:\*\*)?\s*(대화 확인으로 조정|잘한 점|복습|임상\s*추론\s*코칭)/.test(l));
       if (stop < 0) stop = tail.length;
       const kept = tail.filter((l, i) => i === 0 || i >= stop || !raisedKeys.some((k) => RAISED_TOPIC[k].test(l)));
       text = head + kept.join("\n");
