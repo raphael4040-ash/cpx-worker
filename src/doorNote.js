@@ -38,6 +38,11 @@ export function doorNote(rc, { noPE = false } = {}) {
   }
 
   const v = !noPE && rc.pe && rc.pe.vitals;
-  if (v && "sbp" in v) out.vitals = { sbp: v.sbp, dbp: v.dbp, hr: v.hr, rr: v.rr, temp: v.temp };
+  if (v && "sbp" in v) {
+    out.vitals = { sbp: v.sbp, dbp: v.dbp, hr: v.hr, rr: v.rr, temp: v.temp };
+    // 산소포화도도 시나리오에 있으면 싣는다 — 평가 보정은 이상한 SpO2 를 다뤘는지 보는데, 지시문에 없으면
+    // 학생은 본 적 없는 값으로 활력징후가 깎였다(2026-12-09 점검, 호흡곤란 SpO2 92).
+    if (Number.isFinite(Number(v.spo2))) out.vitals.spo2 = Number(v.spo2);
+  }
   return out;
 }

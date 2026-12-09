@@ -108,7 +108,7 @@ export async function handleAiStart(request, env, cfg, cors) {
   const sessionId = crypto.randomUUID();
   await kv.put(
     `ai:session:${sessionId}`,
-    JSON.stringify({ uid: user.uid, sigKey: newSigKey(), dxTerms: prepared.topic === "나쁜 소식 전하기" ? [] : dxTerms(prepared.dx, prompts.history), backend, prompts, topic: prepared.topic, redFlagQs: prepared.redFlagQs || [], pe: prepared.pe, age: prepared.door?.age ?? null, openings: prepared.openings, hx: prepared.hx || null }),
+    JSON.stringify({ uid: user.uid, sigKey: newSigKey(), dxTerms: prepared.topic === "나쁜 소식 전하기" ? [] : dxTerms(prepared.dx, prompts.history), backend, prompts, topic: prepared.topic, redFlagQs: prepared.redFlagQs || [], pe: prepared.pe, doorVitals: prepared.door?.vitals || null, age: prepared.door?.age ?? null, openings: prepared.openings, hx: prepared.hx || null }),
     { expirationTtl: SESSION_TTL_SEC }
   );
   await addCounter(kv, userKey, 1);
@@ -583,7 +583,8 @@ export async function handleAiChat(request, env, cfg, cors) {
   let audit = null;
   if (phase === "eval") {
     try {
-      audit = auditEval(reply, messages, { redFlagQs: session.redFlagQs, vitals: session.pe?.vitals, age: session.age });
+      // 이상 활력징후는 학생이 본 지시문 값으로만 본다(doorVitals) — 예전 세션은 시나리오 값으로.
+      audit = auditEval(reply, messages, { redFlagQs: session.redFlagQs, vitals: session.doorVitals || session.pe?.vitals, age: session.age });
     } catch (err) {
       console.warn(JSON.stringify({ evt: "eval_audit_error", sessionId: sessionId.slice(0, 8), detail: String(err).slice(0, 200) }));
     }
