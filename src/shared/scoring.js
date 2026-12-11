@@ -327,6 +327,22 @@ const NO_SYSTEMIC_TOPICS = new Set([
   "의식장애",
 ]);
 
+/**
+ * 환자가 증상이 하루 안에 시작됐다고 말했는가 — "2시간 전부터", "14시간 전쯤에요", "오늘 아침에 갑자기 시작됐어요", "어젯밤부터 아프기 시작했는데".
+ * 환자(assistant) 대사만 보고 진찰 소견 괄호는 뺀다. 24시간을 넘는 "N시간 전"과 며칠·몇 달 전은 급성으로 보지 않는다.
+ */
+export function acuteOnset(history) {
+  const lines = (history || [])
+    .filter((h) => h && h.role === "assistant")
+    .map((h) => String(h.text || "").replace(/\([^)]*\)/g, " "));
+  const HOURS = /(\d+)\s*(분|시간)\s*(?:쯤|정도|가량|남짓)?\s*(?:전|째)/g;
+  const DAY = /(오늘|어젯밤|어제\s*(?:밤|저녁|오후)|새벽|방금|아까)[^.?!\n]{0,30}(시작|부터|갑자기|그랬|아프|아팠|생겼|났|나왔|토했|쓰러|어지러)/;
+  return lines.some((t) => {
+    for (const m of t.matchAll(HOURS)) if (m[2] === "분" || Number(m[1]) <= 24) return true;
+    return DAY.test(t);
+  });
+}
+
 // 케이스 고유 위험 신호 질문 — 카드의 Red flag 질문(공부 자료 scenarios[].flags[].q)에서 핵심 낱말을 뽑아,
 // 학생이 그중 하나라도 물었는지 본다. 모든 주제에서 묻는 일반 문진(OPQRST·과거력·전신증상)에 들어 있는 낱말은 뺀다 —
 // 그 질문만으로 위험 신호를 물었다고 볼 수 없어서다 (2026-11-23 Gemma 가 천식 악화 환자에게 일반 문진만 한 면담을
@@ -488,7 +504,8 @@ export function auditMarks(record, history, opts = {}) {
   else if (missingIce.length) cap("ice", "△", `${missingIce.join("·")} 질문 없음`);
 
   // 전신증상(체중감소·발열·야간발한) 중 체중은 거의 모든 케이스에서 물어야 하는데 모델이 묻지 않아도 O 를 줬다.
-  if (!NO_SYSTEMIC_TOPICS.has(String(record.topic || "").trim()) && !any(CHECKS.weight)) {
+  // 하루 안에 갑자기 시작된 급성 환자(2시간 전 어지럼·벼락두통·급성 복통·토혈 등)도 체중을 묻는 것이 핵심이 아니다(2026-12-11 사용자 결정).
+  if (!NO_SYSTEMIC_TOPICS.has(String(record.topic || "").trim()) && !acuteOnset(history) && !any(CHECKS.weight)) {
     cap("redflag", "△", "전신증상 중 체중 변화 질문 없음");
   }
   if (Array.isArray(opts.redFlagQs) && opts.redFlagQs.length) {

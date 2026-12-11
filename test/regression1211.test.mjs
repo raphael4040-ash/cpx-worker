@@ -84,3 +84,21 @@ test("조급형 인물은 일 없는 사람에게 일 핑계를 대지 않는다
   const p = read("personas.json").personalities.find((x) => x.id === "hurried");
   assert.match(p.voice, /일이 없는 인물이면 일 핑계를 대지 않는다/);
 });
+
+test("하루 안에 시작된 급성 환자는 체중 질문이 없어도 Red Flag 를 깎지 않는다(2026-12-11 사용자 결정)", async () => {
+  const { auditMarks, acuteOnset } = await import("../src/shared/scoring.js");
+  const marks = Object.fromEntries(["intro", "hpi", "ice", "redflag", "pmh", "safety", "consent", "vitals", "pe1", "pe2", "rapport", "order", "empathy", "summary", "language", "closing"].map((k) => [k, "O"]));
+  const talk = (onset) => [
+    { role: "user", text: "언제부터 그러셨어요?" },
+    { role: "assistant", text: onset },
+    { role: "user", text: "열은 없으세요?" },
+    { role: "assistant", text: "열은 없어요." },
+  ];
+  const weightCap = (h) => auditMarks({ topic: "어지럼", marks: { ...marks } }, h).some((c) => c.key === "redflag" && /체중/.test(c.reason));
+  assert.equal(weightCap(talk("2시간 전부터 그랬는데, 갑자기 시작됐어요.")), false);
+  assert.equal(weightCap(talk("어젯밤부터 아프기 시작했는데요.")), false);
+  assert.equal(weightCap(talk("8개월 전부터 그랬어요.")), true);
+  assert.equal(weightCap(talk("2일 전 아침에 처음 그랬어요.")), true);
+  assert.equal(acuteOnset([{ role: "assistant", text: "48시간 전부터요." }]), false);
+  assert.equal(acuteOnset([{ role: "user", text: "2시간 전부터요?" }]), false);
+});
