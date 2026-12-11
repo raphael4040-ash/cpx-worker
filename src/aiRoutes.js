@@ -108,7 +108,7 @@ export async function handleAiStart(request, env, cfg, cors) {
   const sessionId = crypto.randomUUID();
   await kv.put(
     `ai:session:${sessionId}`,
-    JSON.stringify({ uid: user.uid, sigKey: newSigKey(), dxTerms: prepared.topic === "나쁜 소식 전하기" ? [] : dxTerms(prepared.dx, prompts.history), backend, prompts, topic: prepared.topic, redFlagQs: prepared.redFlagQs || [], pe: prepared.pe, doorVitals: prepared.door?.vitals || null, age: prepared.door?.age ?? null, openings: prepared.openings, hx: prepared.hx || null, ...(prepared.topic === "나쁜 소식 전하기" ? {} : { dx: prepared.dx || null }) }),
+    JSON.stringify({ uid: user.uid, sigKey: newSigKey(), dxTerms: prepared.topic === "나쁜 소식 전하기" ? [] : dxTerms(prepared.dx, prompts.history), backend, prompts, topic: prepared.topic, redFlagQs: prepared.redFlagQs || [], pe: prepared.pe, doorVitals: prepared.door?.vitals || null, age: prepared.door?.age ?? null, openings: prepared.openings, hx: prepared.hx || null }),
     { expirationTtl: SESSION_TTL_SEC }
   );
   await addCounter(kv, userKey, 1);
@@ -605,10 +605,7 @@ export async function handleAiChat(request, env, cfg, cors) {
       reply = g.reply;
     }
   }
-  // 평가 턴에만 이 케이스의 진단을 함께 준다 — 학생이 평가 전에 적은 "내가 생각한 진단"과 결과 창에서 나란히 비교한다.
-  // 평가 뒤에는 세션이 잠겨(MAX_EVALS) 더 묻지 못하므로 면담 중 유출이 아니다. 나쁜 소식 전하기는 진단이 아니라 상황이라 뺀다.
-  const caseDx = phase === "eval" && session.dx ? { caseDx: session.dx } : {};
-  return send({ reply: phase === "eval" ? reply : wrapExamGuide(reply), neurons: spent, usage, ...(audit ? { audit } : {}), ...caseDx }, 200, cors);
+  return send({ reply: phase === "eval" ? reply : wrapExamGuide(reply), neurons: spent, usage, ...(audit ? { audit } : {}) }, 200, cors);
 }
 
 /**

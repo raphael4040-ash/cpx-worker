@@ -131,12 +131,3 @@ test("면담 한 회의 모델 호출이 상한을 넘으면 문진은 막고 �
   const e = await call([u("통증이 어떤 느낌이에요?"), { role: "assistant", text: "콕콕" }, u("평가")]);
   assert.equal(e.status, 200);
 });
-
-test("평가 턴에만 이 케이스의 진단(caseDx)을 함께 준다 — 결과 창의 '내가 생각한 진단' 비교용 (2026-12-11)", async () => {
-  const { call } = await setup({ answer: "## I. 병력청취\n개선점\n```cpx-record\n{}\n```", extra: { dx: "소화성 궤양 천공" } });
-  const talk = [u("어디가 불편해서 오셨어요?"), { role: "assistant", text: "배가 아파요." }];
-  const mid = await (await call([u("어디가 불편해서 오셨어요?")])).json();
-  assert.equal(mid.caseDx, undefined, "문진 중에는 주지 않는다");
-  const ev = await (await call([...talk, u("평가")])).json();
-  assert.equal(ev.caseDx, "소화성 궤양 천공");
-});
