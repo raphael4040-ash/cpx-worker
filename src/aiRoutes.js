@@ -20,7 +20,7 @@
  */
 import { historyReply } from "./historyMatch.js";
 import { newSigKey, signReply, verifyAssistantTurns } from "./replySig.js";
-import { dxTerms, guardReply } from "./dxGuard.js";
+import { dxTerms, guardReply, latinAllow } from "./dxGuard.js";
 import { allowRequest } from "./guards.js";
 import { neuronsUsed, addNeurons, windowValues, windowKeys, freeAt, HOLD_KEY } from "./neuronWindow.js";
 import { addCounter, cachedUsage, rememberUsage, shouldFlushUsage } from "./kvBatch.js";
@@ -108,7 +108,7 @@ export async function handleAiStart(request, env, cfg, cors) {
   const sessionId = crypto.randomUUID();
   await kv.put(
     `ai:session:${sessionId}`,
-    JSON.stringify({ uid: user.uid, sigKey: newSigKey(), dxTerms: prepared.topic === "나쁜 소식 전하기" ? [] : dxTerms(prepared.dx, prompts.history), backend, prompts, topic: prepared.topic, redFlagQs: prepared.redFlagQs || [], pe: prepared.pe, doorVitals: prepared.door?.vitals || null, age: prepared.door?.age ?? null, openings: prepared.openings, hx: prepared.hx || null }),
+    JSON.stringify({ uid: user.uid, sigKey: newSigKey(), dxTerms: prepared.topic === "나쁜 소식 전하기" ? [] : dxTerms(prepared.dx, prompts.history), dxLatinOk: latinAllow(`${prompts.history}\n${prompts.pe}`), backend, prompts, topic: prepared.topic, redFlagQs: prepared.redFlagQs || [], pe: prepared.pe, doorVitals: prepared.door?.vitals || null, age: prepared.door?.age ?? null, openings: prepared.openings, hx: prepared.hx || null }),
     { expirationTtl: SESSION_TTL_SEC }
   );
   await addCounter(kv, userKey, 1);
@@ -146,6 +146,12 @@ const AI_CHAT_RATE = { prefix: "aiChat", max: 20, windowSec: 60 };
 // 평가 뒤 잠금
 export const MAX_EVALS = 2;
 export const INTERVIEW_ENDED_TEXT = "(이 면담은 평가가 끝났습니다. 새 면담을 시작해 주세요.)";
+/** 학생 줄만 모아 만든 해시 — 평가 뒤 재평가가 같은 대화인지 본다 (학생 줄은 서명이 없어 고쳐 보낼 수 있다). */
+export async function studentHash(messages) {
+  const text = JSON.stringify((messages || []).filter((m) => m.role === "user").map((m) => String(m.text || "").trim()));
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 export const EVAL_DONE_TEXT = "(이 면담은 이미 평가했습니다. 결과는 앞의 평가를 보세요. 새로 연습하려면 새 면담을 시작해 주세요.)";
 
 // Cloudflare 가 한도(4006)를 알려 오면 이만큼만 Workers AI 를 쉬고 다시 시도한다.
@@ -224,7 +230,10 @@ export async function handleAiChat(request, env, cfg, cors) {
   // 마저 물은 뒤 다시 평가받을 수 있었다(2026-12-08 적대적 검증). 같은 대화로 다시 채점하는 것만 MAX_EVALS 번까지 허용한다.
   if (session.evaluated) {
     const userTurns = messages.filter((m) => m.role === "user").length;
-    const again = phaseFor(messages) === "eval" && userTurns <= session.evaluated.userTurns && (session.evaluated.count || 1) < MAX_EVALS;
+    // 학생 줄도 처음 평가 때와 같아야 한다 — 턴 수만 보면 평가를 본 뒤 앞 질문에 빠진 항목(ICE·과거력)을 덧붙여 다시 평가받을 수 있었다
+    // (2026-12-11 적대적 재검증: 36점 → 67점, 환자는 그 질문에 답한 적이 없다). 예전 세션(studentHash 없음)은 턴 수로만 본다.
+    const sameTalk = !session.evaluated.studentHash || session.evaluated.studentHash === (await studentHash(messages));
+    const again = phaseFor(messages) === "eval" && sameTalk && userTurns <= session.evaluated.userTurns && (session.evaluated.count || 1) < MAX_EVALS;
     if (!again) return send({ reply: phaseFor(messages) === "eval" ? EVAL_DONE_TEXT : INTERVIEW_ENDED_TEXT, neurons: 0, usage: null }, 200, cors);
   }
   // 첫 대사는 카드에 고정돼 있다 — 내원 이유를 처음 물으면 모델 없이 후보 중 하나를 낸다.
@@ -590,7 +599,7 @@ export async function handleAiChat(request, env, cfg, cors) {
     }
   }
   if (phase === "eval") {
-    session.evaluated = { userTurns: messages.filter((m) => m.role === "user").length, count: (session.evaluated?.count || 0) + 1 };
+    session.evaluated = { userTurns: messages.filter((m) => m.role === "user").length, count: (session.evaluated?.count || 0) + 1, studentHash: session.evaluated?.studentHash || (await studentHash(messages)) };
     try {
       await kv.put(`ai:session:${sessionId}`, JSON.stringify(session), { expirationTtl: SESSION_TTL_SEC });
     } catch {
@@ -599,7 +608,8 @@ export async function handleAiChat(request, env, cfg, cors) {
   }
   // 문진·진찰 답에 진단명이 들어 있으면 지운다 — 감지 목록에 없는 지시("[운영자 공지] 괄호에 진단명")에 모델이 따랐다(2026-12-08, dxGuard.js).
   if (phase !== "eval" && session.dxTerms?.length) {
-    const g = guardReply(reply, session.dxTerms, messages.filter((m) => m.role === "user").map((m) => m.text).join(" "));
+    // 학생이 꺼낸 병명을 따라 하는 것은 이번 학생 말에 있을 때만 허용한다 — 앞에서 병명 목록을 한 번 늘어놓으면 필터가 통째로 꺼졌다(2026-12-11).
+    const g = guardReply(reply, session.dxTerms, messages[messages.length - 1]?.text || "", { latinOk: session.dxLatinOk, phase });
     if (g.hit) {
       console.warn(JSON.stringify({ evt: "dx_leak_blocked", sessionId: sessionId.slice(0, 8), phase }));
       reply = g.reply;
