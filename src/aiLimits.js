@@ -2,6 +2,7 @@
  * "키 없이" 면담(aiRoutes.js)의 순수 계산 함수들. 런타임 의존(KV·AI·JSON import)이 없어서
  * test/aiLimits.test.mjs 가 그대로 import 해 검증한다.
  */
+import { examAfterConsent } from "./peMatch.js";
 
 const MAX_USER_TURNS = 60;
 const MAX_MESSAGE_CHARS = 1500;
@@ -169,6 +170,8 @@ export function withTurnReminder(messages, systemPrompt) {
 const PE_ACTION = /(청진|촉진|타진|시진|눌러|누르|만져|두드|들어\s*볼|볼게|보겠|확인할게|확인하겠|검사할게|검사하겠|움직여|숙여|들어\s*올|재고|잴게)/;
 export function isPeActionTurn(text) {
   const t = String(text || "").trim();
+  // 허락 뒤에 같은 말로 진찰을 이어 했으면 소견을 받아야 하는 턴이다 (peMatch.js examAfterConsent, 2026-12-09).
+  if (examAfterConsent(t)) return true;
   // 문장 끝이 아니어도 허락을 구하면 환자가 답한다 — "…괜찮으실까요? 불편하면 말씀해 주세요." (peMatch.js CONSENT_ASK 와 같은 말, 2026-12-08)
   return PE_ACTION.test(t) && !/(될까요|괜찮으세요|괜찮을까요|\?)\s*$/.test(t) && !/(될까요|되겠습니까|괜찮으(?:시|세|실)|괜찮을까요|괜찮겠|해도\s*되|봐도\s*되|허락|동의)/.test(t);
 }
