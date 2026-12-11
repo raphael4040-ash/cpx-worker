@@ -68,6 +68,10 @@ export async function handleAiStart(request, env, cfg, cors) {
   const user = await authenticate(request, cfg);
   if (user.error) return json({ error: user.error }, user.status, cors);
   if (user.aiOff) return json({ error: "ai_disabled", hint: "관리자가 이 계정의 AI 면담을 꺼 두었습니다." }, 403, cors);
+  // 메일 인증 안 한 이메일 가입 계정은 AI 면담을 시작하지 못한다. 연습·점검 계정(AI_UNLIMITED_UIDS·AI_TESTER_UIDS)은 뺀다.
+  if (user.verified === false && !isUnlimitedUser(user.uid, cfg, env) && !isTesterUser(user.uid, cfg, env)) {
+    return json({ error: "email_unverified", hint: "이메일 인증을 마친 계정만 AI 면담을 쓸 수 있습니다. 받은 인증 메일의 링크를 눌러 주세요." }, 403, cors);
+  }
 
   // 케이스 조합은 /interview/start 와 같은 함수를 쓴다 (같은 바디 형식).
   let body = {};
@@ -937,7 +941,13 @@ export async function handleAiStatus(env, cors, request = null, cfg = null) {
       if (!user.error) {
         const limit = isUnlimitedUser(user.uid, cfg, env) ? null : (await getUserLimit(kv, user.uid)) ?? limits.perUser;
         // canPickBackend — 시작 화면에 AI 칸을 보여 줄 계정(관리자·AI_TESTER_UIDS). 실제 허용은 handleAiStart 가 다시 확인한다.
-        mine = { usedToday: await getInt(kv, `ai:user:${utcDay()}:${user.uid}`), limit, canPickBackend: isTesterUser(user.uid, cfg, env) };
+        mine = {
+          usedToday: await getInt(kv, `ai:user:${utcDay()}:${user.uid}`),
+          limit,
+          canPickBackend: isTesterUser(user.uid, cfg, env),
+          // 메일 인증이 필요한 계정 — 시작 화면에 "인증 메일 보내기"를 보여 준다(handleAiStart 와 같은 기준).
+          needsEmailVerify: user.verified === false && !isUnlimitedUser(user.uid, cfg, env) && !isTesterUser(user.uid, cfg, env),
+        };
       }
     } catch {
       /* 횟수 표시는 부가 정보 — 실패해도 상태 응답은 돌려준다 */

@@ -17,12 +17,15 @@ export async function authenticate(request, cfg) {
 
   let uid = "";
   let expMs = 0;
+  let emailOk = false;
   try {
     const payload = JSON.parse(b64urlDecode(idToken.split(".")[1] || ""));
     uid = payload.user_id || payload.sub || "";
     expMs = (Number(payload.exp) || 0) * 1000;
     // Firebase ID token 에는 aud(프로젝트 id)가 항상 있다. 없거나 다르면 이 프로젝트의 토큰이 아니다.
     if (payload.aud !== cfg.projectId) return { error: "bad_token", status: 401 };
+    // 메일 인증을 마쳤거나 구글로 로그인한 계정인가. 토큰 서명은 아래 Firestore 읽기로 확인되니 이 칸도 믿을 수 있다.
+    emailOk = payload.email_verified === true || payload.firebase?.sign_in_provider === "google.com";
   } catch {
     return { error: "bad_token", status: 401 };
   }
@@ -72,7 +75,9 @@ export async function authenticate(request, cfg) {
     }
     if (required) return { error: "not_approved", status: 403 };
   }
-  const result = { uid, aiOff: aiOff && uid !== cfg.ownerUid };
+  // verified — AI 면담을 열어 줄 계정: 관리자, 관리자가 승인한 계정(approved), 메일 인증·구글 로그인 계정.
+  // 승인제가 꺼진 채 이메일 가입이 열려 있어 가짜 메일 계정을 끝없이 만들어 계정당 AI 한도를 우회할 수 있었다(2026-12-11 적대적 검증 3차, 사용자 결정).
+  const result = { uid, aiOff: aiOff && uid !== cfg.ownerUid, verified: uid === cfg.ownerUid || approved || emailOk };
   const until = Math.min(now + AUTH_CACHE_MS, expMs || now);
   if (until > now) {
     if (AUTH_CACHE.size >= AUTH_CACHE_MAX) {
