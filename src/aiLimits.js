@@ -2,7 +2,7 @@
  * "키 없이" 면담(aiRoutes.js)의 순수 계산 함수들. 런타임 의존(KV·AI·JSON import)이 없어서
  * test/aiLimits.test.mjs 가 그대로 import 해 검증한다.
  */
-import { examAfterConsent } from "./peMatch.js";
+import { examAfterConsent, EXPLAINING } from "./peMatch.js";
 
 const MAX_USER_TURNS = 60;
 const MAX_MESSAGE_CHARS = 1500;
@@ -172,6 +172,9 @@ export function isPeActionTurn(text) {
   const t = String(text || "").trim();
   // 허락 뒤에 같은 말로 진찰을 이어 했으면 소견을 받아야 하는 턴이다 (peMatch.js examAfterConsent, 2026-12-09).
   if (examAfterConsent(t)) return true;
+  // 진찰을 마친 뒤의 설명("배를 만져 보니 … 담낭염이 가장 걱정됩니다")은 소견을 받을 턴이 아니다 — 괄호 서술을 강요하니
+  // 환자 말이 통째로 "(환자 반응: (조금 놀라며) 담낭염요? …)"처럼 괄호에 들어갔다(2026-12-11 회귀 점검).
+  if (EXPLAINING.test(t)) return false;
   // 문장 끝이 아니어도 허락을 구하면 환자가 답한다 — "…괜찮으실까요? 불편하면 말씀해 주세요." (peMatch.js CONSENT_ASK 와 같은 말, 2026-12-08)
   return PE_ACTION.test(t) && !/(될까요|괜찮으세요|괜찮을까요|\?)\s*$/.test(t) && !/(될까요|되겠습니까|괜찮으(?:시|세|실)|괜찮을까요|괜찮겠|해도\s*되|봐도\s*되|허락|동의)/.test(t);
 }
@@ -199,6 +202,20 @@ export function wrapExamGuide(reply) {
   return (s.slice(0, m.index) + " (검사 결과는 이 자리에서 제공되지 않습니다.) " + s.slice(m.index + m[0].length))
     .replace(/\s{2,}/g, " ")
     .trim();
+}
+
+/**
+ * 지시문의 "환자로서 짧게 답한다"를 모델이 표시로 옮겨 적을 때가 있다 — "(환자로서) 네, 괜찮아요.",
+ * "(환자 반응: (조금 놀라며) 담낭염요? …)"(2026-12-11 회귀 점검, Workers AI). 화면에선 지문처럼 보이고 음성도 안 읽는다.
+ * 역할 표시만 떼고, "환자 반응:" 괄호로 통째 감싼 말은 껍데기만 벗긴다.
+ */
+const ROLE_TAG = /[(（]\s*(?:환자|보호자|환자\s*\(보호자\)|환자\s*\/\s*보호자)\s*(?:로서|역할|입장)\s*[)）]\s*/g;
+export function dropRoleTags(reply) {
+  let s = String(reply || "");
+  const wrap = /^\s*[(（]\s*(?:환자|보호자)\s*(?:반응|대답|답변|대사)\s*[:：]\s*([\s\S]*)[)）]\s*$/.exec(s);
+  if (wrap) s = wrap[1];
+  s = s.replace(/^\s*(?:환자|보호자)\s*(?:반응|대답|답변|대사)?\s*[:：]\s*/, "");
+  return s.replace(ROLE_TAG, "").replace(/\s{2,}/g, " ").trim();
 }
 
 /** 진찰 답을 서술자 괄호로 다시 받기 위한 짧은 안내. */
