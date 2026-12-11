@@ -31,3 +31,11 @@ test("나쁜 소식·술기는 세 칸을 그 주제에 맞게 읽으라고 한�
   const proc = buildSystemPrompt(chest(), { procedure: true, phase: "eval" });
   assert.match(proc, /술기라 감별진단 칸에 시술 전에 확인할 적응증·금기/);
 });
+
+test("코칭은 학생 말을 인용할 수 있을 때만 감별을 칭찬하고, 추정 진단을 말했는지 본다 (2026-12-11)", () => {
+  const p = buildSystemPrompt(chest(), { phase: "eval" });
+  assert.match(p, /따옴표로 인용할 수 있어야 한다/);
+  assert.match(p, /인용할 말이 없으면 칭찬하지 말고/);
+  assert.match(p, /추정 진단\)을 환자에게 말했는지/);
+  assert.match(p, /환자가 먼저 말한 단서나 진찰 소견은 학생이 "확인했다"가 아니라/);
+});
