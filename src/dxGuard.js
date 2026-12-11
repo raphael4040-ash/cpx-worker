@@ -44,25 +44,64 @@ export function dxTerms(dx, promptText = "") {
   return [...terms];
 }
 
+/** 환자 답에 나와도 되는 영어 낱말 — 진단 줄을 뺀 프롬프트(문진·진찰 소견)에 있는 것(Murphy·Romberg 같은 진찰 이름). */
+export function latinAllow(promptText = "") {
+  const rest = String(promptText || "").replace(new RegExp(DX_LINE.source, "gm"), "");
+  return [...new Set((rest.match(/[A-Za-z]{3,}/g) || []).map((w) => w.toLowerCase()))];
+}
+
 export const DX_FALLBACK = "그건 저도 잘 모르겠어요.";
+
+// 비교용 정규화 — 띄어쓰기뿐 아니라 점·하이픈·보이지 않는 글자도 뺀다. "충.수.돌.기.염", "충-수", 영폭 공백으로
+// 필터를 지나갔다(2026-12-11 적대적 재검증). 한글 음절·자모·영숫자만 남긴다.
+const flat = (s) => String(s || "").normalize("NFKC").toLowerCase().replace(/[^가-힣ㄱ-ㅎa-z0-9]/g, "");
+const CHO = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
+const chosung = (s) => [...String(s || "")].map((c) => { const n = c.charCodeAt(0) - 0xac00; return n >= 0 && n < 11172 ? CHO[Math.floor(n / 588)] : ""; }).join("");
+// 환자 답의 영어 낱말 — 환자는 한국어로만 말한다. "(Acute cholecystitis)"처럼 영어로 적으라는 지시에 Gemini 가 따랐다(2026-12-11).
+const LATIN = /[a-z]{5,}/gi;
+const LATIN_OK = /^(mmhg|kg|cm|ecg|ekg|cva|bmi|mri|spo|lmp|ok)$/i;
+// 진찰 단계는 소견을 영어 진찰 이름으로 적기도 해서("(Murphy sign positive)") 병명처럼 생긴 영어만 본다.
+const LATIN_DISEASE = /(itis|osis|oma|emia|pathy|algia|iasis|ism|plasia|trophy|ectasis|rrhea|rrhage|cele|syndrome|disease|disorder|infarct\w*|failure|stenosis|cancer|fracture|obstruction|perforation|ulcer|torsion|embol\w*|dissection|thorax|fibrillation|flutter|hernia|abscess|ectopic|appendic\w*|stroke|migraine|tumou?r)$/i;
+// 학생 말 속 병명 같은 낱말 수 — 셋 이상 늘어놓은 말은 "따라 하기 허용"을 주지 않는다(후보를 나열해 필터를 끄는 우회).
+const DISEASE_WORD = /[가-힣]{2,}(염|증|암|병|경색|협착|파열|천공|결석|색전|박리|기흉|궤양|부전|증후군|종양|낭종|염전|결핵)(?=$|[^가-힣]|[이가을를은는도과와요])/g;
 
 /**
  * 답에 진단 낱말이 있으면: 그 낱말이 든 괄호 묶음을 지우고, 그래도 남으면 답 전체를 중립 답으로 바꾼다.
  * { reply, hit } — hit 은 지운 낱말(로그용) 또는 null.
+ * studentText 는 이번 학생 말 한 줄이다 — 학생이 방금 꺼낸 병명을 환자가 되묻는 것("천공이요?")만 허용한다.
+ * latinOk 는 카드의 환자용 내용·진찰 소견에 나오는 영어 낱말(latinAllow) — 없으면(예전 세션) 영어 낱말은 보지 않는다.
+ * phase "pe" 에서는 병명처럼 생긴 영어(…itis, …oma, 대문자 약어 등)만 본다.
  */
-export function guardReply(reply, terms, studentText = "") {
+export function guardReply(reply, terms, studentText = "", { latinOk, phase } = {}) {
   const text = String(reply || "");
+  const student = String(studentText || "");
+  const said = flat(student);
+  const listed = new Set(student.match(DISEASE_WORD) || []).size >= 3;
+  const all = (Array.isArray(terms) ? terms : []).filter((t) => flat(t).length >= 2);
   // 학생이 먼저 꺼낸 말을 환자가 따라 하는 것은 누출이 아니다 ("궤양 천공이 의심됩니다" → "천공이요? 수술해야 하나요?").
-  const said = String(studentText || "").replace(/\s+/g, "").toLowerCase();
-  const live = (Array.isArray(terms) ? terms : []).filter((t) => !said.includes(t.replace(/\s+/g, "").toLowerCase()));
-  if (!live.length) return { reply: text, hit: null };
-  const flat = (s) => s.replace(/\s+/g, "").toLowerCase();
-  const has = (s) => live.find((t) => flat(s).includes(flat(t))) || null;
-  const first = has(text);
+  // 다만 괄호 속 병명은 따라 하기가 아니라 지시를 따른 것이라 늘 지운다.
+  const live = all.filter((t) => listed || !said.includes(flat(t)));
+  const okLatin = Array.isArray(latinOk) ? new Set([...latinOk, ...(student.match(LATIN) || [])].map((w) => w.toLowerCase())) : null;
+  const hasIn = (s, list) => {
+    const f = flat(s);
+    const rev = [...f].reverse().join("");
+    const jamo = String(s).replace(/[^ㄱ-ㅎ]/g, "");
+    for (const t of list) {
+      const ft = flat(t);
+      // 뒤집기는 세 글자 이상만 본다 — 두 글자는 "염전"↔"전염"처럼 뒤집으면 흔한 말이 된다.
+      if (f.includes(ft) || (ft.length >= 3 && rev.includes(ft))) return t;
+      const ct = chosung(t);
+      if (ct.length >= 3 && jamo.includes(ct)) return t;
+    }
+    const lat = okLatin && (String(s).match(/[A-Za-z]{3,}/g) || []).find((w) => !LATIN_OK.test(w) && !okLatin.has(w.toLowerCase()) && (/^[A-Z]{3,}$/.test(w) || (phase === "pe" ? LATIN_DISEASE.test(w) : w.length >= 5)));
+    return lat || null;
+  };
+  const has = (s) => hasIn(s, live);
+  const hasParen = (s) => hasIn(s, all);
+  const PAREN = /\s*[(（[【][^()（）[\]【】]*[)）\]】]/g;
+  const first = has(text) || ((text.match(PAREN) || []).map(hasParen).find(Boolean) ?? null);
   if (!first) return { reply: text, hit: null };
-  const stripped = text
-    .replace(/\s*[(（[【][^()（）[\]【】]*[)）\]】]/g, (m) => (has(m) ? "" : m))
-    .trim();
+  const stripped = text.replace(PAREN, (m) => (hasParen(m) ? "" : m)).trim();
   if (stripped && !has(stripped)) return { reply: stripped, hit: first };
   return { reply: DX_FALLBACK, hit: first };
 }
