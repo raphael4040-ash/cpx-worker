@@ -55,11 +55,11 @@ test("승인 설정을 읽지 못하면 미승인 계정은 막는다", async ()
 
 test("정상: 승인된 계정, 새 계정(404), 승인제 꺼짐, 승인 필요", async () => {
   routes = { "/users/": resp(200, { fields: { approved: { booleanValue: true } } }) };
-  assert.deepEqual(await authenticate(req(token({ sub: "u1" })), cfg), { uid: "u1", aiOff: false });
+  assert.deepEqual(await authenticate(req(token({ sub: "u1" })), cfg), { uid: "u1", aiOff: false, verified: true });
 
   _authCacheReset();
   routes = { "/users/": resp(404, {}), "/config/app": resp(404, {}) };
-  assert.deepEqual(await authenticate(req(token({ sub: "u2" })), cfg), { uid: "u2", aiOff: false });
+  assert.deepEqual(await authenticate(req(token({ sub: "u2" })), cfg), { uid: "u2", aiOff: false, verified: false });
 
   _authCacheReset();
   routes = { "/users/": resp(200, { fields: {} }), "/config/app": resp(200, { fields: { requireApproval: { booleanValue: true } } }) };
@@ -67,7 +67,7 @@ test("정상: 승인된 계정, 새 계정(404), 승인제 꺼짐, 승인 필요
 
   _authCacheReset();
   routes = { "/users/": resp(200, { fields: { aiInterview: { booleanValue: false } } }) };
-  assert.deepEqual(await authenticate(req(token({ sub: "OWNER" })), cfg), { uid: "OWNER", aiOff: false });
+  assert.deepEqual(await authenticate(req(token({ sub: "OWNER" })), cfg), { uid: "OWNER", aiOff: false, verified: true });
 });
 
 test("실패 결과는 기억하지 않는다 — Firestore 가 돌아오면 바로 통과", async () => {
@@ -75,5 +75,25 @@ test("실패 결과는 기억하지 않는다 — Firestore 가 돌아오면 바
   routes = { "/users/": resp(503, {}) };
   assert.equal((await authenticate(req(t), cfg)).error, "auth_unavailable");
   routes = { "/users/": resp(200, { fields: { approved: { booleanValue: true } } }) };
-  assert.deepEqual(await authenticate(req(t), cfg), { uid: "u1", aiOff: false });
+  assert.deepEqual(await authenticate(req(t), cfg), { uid: "u1", aiOff: false, verified: true });
+});
+
+// 2026-12-11 적대적 검증 3차: 승인제가 꺼진 채 이메일 가입이 열려 있어 가짜 메일 계정으로 계정당 AI 한도를 우회할 수 있었다.
+test("verified — 관리자 승인·메일 인증·구글 로그인 계정만 true", async () => {
+  routes = { "/users/": resp(404, {}), "/config/app": resp(404, {}) };
+  assert.equal((await authenticate(req(token({ sub: "e1", email_verified: false, firebase: { sign_in_provider: "password" } })), cfg)).verified, false);
+  _authCacheReset();
+  assert.equal((await authenticate(req(token({ sub: "e2", email_verified: true, firebase: { sign_in_provider: "password" } })), cfg)).verified, true);
+  _authCacheReset();
+  assert.equal((await authenticate(req(token({ sub: "g1", firebase: { sign_in_provider: "google.com" } })), cfg)).verified, true);
+  _authCacheReset();
+  routes = { "/users/": resp(200, { fields: { approved: { booleanValue: true } } }) };
+  assert.equal((await authenticate(req(token({ sub: "a1", email_verified: false })), cfg)).verified, true, "관리자가 승인한 계정은 그대로");
+  // 메일 인증 요구 전(2026-12-12 0시 KST)에 만든 계정은 그대로, 그 뒤 계정은 인증 필요
+  _authCacheReset();
+  routes = { "/users/": resp(200, { fields: {}, createTime: "2026-12-05T01:00:00Z" }), "/config/app": resp(404, {}) };
+  assert.equal((await authenticate(req(token({ sub: "old1", email_verified: false })), cfg)).verified, true, "예전 계정");
+  _authCacheReset();
+  routes = { "/users/": resp(200, { fields: {}, createTime: "2026-12-11T15:00:01Z" }), "/config/app": resp(404, {}) };
+  assert.equal((await authenticate(req(token({ sub: "new1", email_verified: false })), cfg)).verified, false, "새 계정");
 });
