@@ -265,7 +265,17 @@ const EXAM_WORDS =
   "뇌신경|경부\\s*강직|목\\s*강직|수막\\s*자극|케르니그|브루진스키|바빈스키|근긴장|강직|진전|안저|검안경|시야|시력|안구\\s*운동|눈\\s*움직|눈동자|" +
   "이경|귀\\s*안|고막|청력|소리굽쇠|음차|웨버|린네|결막|공막|편도|코\\s*안|비강|비경|부비동|입\\s*안|구강|" +
   "정신\\s*상태|인지\\s*기능|지남력|mmse|gcs|의식\\s*수준|" +
-  "유방|겨드랑|골반|내진|질경|직장\\s*수지|항문|고환|음낭|손목|발목|무릎|어깨|척추|부종|붓기|모세\\s*혈관\\s*재충전|키를|머리\\s*둘레|대천문|성장\\s*곡선";
+  "유방|겨드랑|골반|내진|질경|직장\\s*수지|항문|고환|음낭|손목|발목|무릎|어깨|척추|부종|붓기|모세\\s*혈관\\s*재충|키를|머리\\s*둘레|대천문|성장\\s*곡선|" +
+  // 2026-12-11 전 카드 진찰 소견 이름 3,465개를 넣어 본 점검에서 자주 빠진 것 — 전신·사지·림프절·반사·정신상태·산과·관절 특수 검사
+  "외관|외모|전신\\s*상태|체격|체형|신체\\s*계측|체중을|몸무게를|키와|하지|사지|림프절|건\\s*반사|반사를|반발통|압통|경정맥|심음|심첨|마찰음|천명|진탕음|곤봉|손톱|눈꺼풀|안구|두피|" +
+  "손\\s*떨림|떨림을|기분과\\s*정동|정동|사고\\s*(흐름|내용|과정)|병식|판단력|집중력|최근\\s*기억|지각|인지\\s*(평가|검사)|" +
+  "태아\\s*심음|자궁저|자궁\\s*경부|부속기|세포\\s*검사|유두|액와|흉벽|파동|머피|murphy|맥머레이|mcmurray|라크만|lachman|전방\\s*당김|스트레스\\s*검사|운동\\s*범위|염발음|" +
+  "회음|서혜|탈수|기립\\s*(혈압|활력)|구음|단섬유|진동\\s*감각|위치\\s*감각|발\\s*진찰|발달\\s*(평가|검사)|" +
+  "신경학적|romberg|롬베르크|얼굴|모발|요추|직장|질\\s*분비물|체지방|체중\\s*(측정|재)|말투|기관\\s*위치|천골|둔부|고관절|팔꿈치|위팔|아래팔|손바닥|발바닥|" +
+  "눈\\s*(을|과|와|도|주위|검사|진찰)|목\\s*(을|과|와|도|경직|진찰|검사)|손\\s*(을|과|와|도|진찰|검사)";
+// 진찰 동작으로 보는 공통 낱말 — 설명·동의의 "구체적 설명" 판정에도 같이 쓴다(동작으로 인정되는 말을 했으면 무엇을 할지 말한 것이다).
+const ACT_WORDS =
+  "촉진|청진|타진|시진|눌러|두드려|두드리|들어\\s*(보|볼)|살펴|살펴보|재\\s*(보|볼|겠)|측정|관찰|반사|만져|짚어|펴\\s*(보|볼)|벌려|혈압|체온|맥박|동공|갑상선|림프|복부|배를|가슴|폐|심장|목을|눈을|귀를|인후|근력|감각|관절|피부|다리|팔을|등을|허리|벌리|짚|숨을\\s*(크게|깊게|들이|내)|소리를\\s*내|힘을\\s*(주|빼)|움직여\\s*(보|볼)|손가락이\\s*보이|고개를\\s*(숙|돌|들|젖)|주사를|수혈|생식기|혀(를|와|도|좀)|질\\s*(진찰|검사|내진)|코(를|와|안|속|도)";
 export const PAREN_EXAM = new RegExp(`\\([^)]*(촉진|청진|타진|시진|혈압|진찰|눌러|두드려|두드리|들어보|재보|측정|${EXAM_WORDS})[^)]*\\)`, "i");
 export const CHECKS = {
   selfIntro: /(저는|제\s*이름은|담당|의사|학생|인턴|실습|레지던트|전공의).{0,20}(입니다|이에요|예요|라고\s*합니다)/,
@@ -295,14 +305,14 @@ export const CHECKS = {
   // 진찰 전 설명·동의는 "무엇을 할지 구체적으로 설명"하고 "허락을 구하거나 불편하면 알려 달라고 안내"해야 만점이다.
   // "진찰을 시작하겠습니다" 같은 통보만으로는 △ 까지만 준다.
   // "배와 옆구리를 보고 만져볼 텐데"처럼 부위·동작을 말했는데 '배와'·'만져'가 없어 '구체적인 설명 없음' △ 였다(2026-12-08).
-  consentSpecific: new RegExp(`(혈압|체온|맥박|청진|촉진|타진|시진|목구멍|입을\\s*벌|인두|복부|배를|배\\s*좀|배와|배랑|배하고|옆구리|가슴|심장|폐|숨\\s*소리|눌러|두드려|만져|들어\\s*보|살펴|누워|팔|손목|다리|상처|유방|골반|등을|허리|${EXAM_WORDS})`, "i"),
+  consentSpecific: new RegExp(`(목구멍|입을\\s*벌|인두|배\\s*좀|배와|배랑|배하고|옆구리|숨\\s*소리|누워|팔|상처|${ACT_WORDS}|${EXAM_WORDS})`, "i"),
   consentPermit: /(괜찮으|해도\s*될|해도\s*되|봐도\s*될|봐도\s*되|동의|양해|허락|불편하(시)?면|아프(시)?면|말씀해\s*주|말해\s*줘)/,
   // "피검사는 3개월 뒤에 하죠", "다음 주에 다시 보겠습니다" 같은 재방문 일정도 안내로 본다 — 빠뜨리면 △ 인 안내를 X 로 깎았다(2026-11-29 점검).
   safety: /(심해지|악화|지켜보시다가|경과를\s*보|다시\s*(오|보|뵙|확인|검사)|재방문|내원|응급실|연락|면\s*(바로|곧바로|즉시)|(면|때|경우).{0,15}(알려|말씀해)\s*주세요|생기면|나타나면|\d+\s*(일|주|주일|개월|달|년)\s*(뒤|후)|(일주일|한\s*달|두\s*달|석\s*달)\s*(뒤|후)|다음\s*(주|달|번|진료|방문|외래)|결과\s*(나오면|보러|확인|들으러))/,
   // 과거력·약물력·가족력·사회력 — 이 중 하나도 묻지 않았는데 O 를 주는 것을 막는 최소 확인.
   pmh: /(과거|병력|앓|질환|지병|약(은|을|이|도|\s*(있|드시|먹|복용))|복용|드시는\s*약|가족|집안|술|음주|담배|흡연|직업|하시는\s*일|수술|입원|알레르기|알러지)/,
   // 진찰 동작 — "진찰" 신호 뒤에 학생이 한 진찰 말. 신호어만 있고 동작이 없으면 핵심 수기는 수행되지 않은 것이다.
-  examAct: new RegExp(`(촉진|청진|타진|시진|눌러|두드려|두드리|들어\\s*(보|볼)|살펴|살펴보|재\\s*(보|볼|겠)|측정|관찰|반사|만져|짚어|펴\\s*(보|볼)|벌려|혈압|체온|맥박|동공|갑상선|림프|복부|배를|가슴|폐|심장|목을|눈을|귀를|인후|근력|감각|관절|피부|다리|팔을|등을|허리|${EXAM_WORDS})`, "i"),
+  examAct: new RegExp(`(${ACT_WORDS}|${EXAM_WORDS})`, "i"),
   weight: /(체중|몸무게|살이\s*빠|살\s*빠|살이\s*줄|마르셨|말랐|야위)/,
 };
 const ORDER = { X: 0, "△": 1, O: 2 };
@@ -354,6 +364,7 @@ export function redFlagHits(flagQs, studentTurns) {
 /**
  * history: [{role:"user"|"assistant", text}] — 평가 직전까지의 대화.
  * opts.redFlagQs: 이 주제 카드들의 Red flag 질문 목록 (없으면 이 확인은 건너뛴다).
+ * opts.peTerms: 이 시나리오의 진찰 소견 이름(pe.findings 키) — 있으면 그 이름을 말한 것도 진찰 동작·설명으로 본다.
  * record.marks 를 제자리에서 낮추고, 바꾼 내역 [{label, from, to, reason}] 을 돌려준다.
  */
 /**
@@ -383,10 +394,31 @@ function iceChecks(badNews) {
     : [["생각(원인)", CHECKS.iceIdea], ["걱정", CHECKS.iceConcern], ["기대", CHECKS.iceExpect]];
 }
 
+// 시나리오 진찰 소견 이름(pe.findings 키)을 학생 말에서 찾을 조각으로 바꾼다 — 일반 낱말 목록(EXAM_WORDS)에 없는
+// 그 카드만의 진찰("날개치기 떨림", "Kernig 징후", "기억 등록")도 진찰 동작·구체적 설명으로 본다(2026-12-11 55주제 점검).
+// 띄어쓰기와 끝의 "검사·진찰·징후·평가·확인·여부·상태"는 떼고 본다. 너무 흔한 조각("경과", "크기")은 뺀다.
+const PE_TERM_SKIP = /^(경과|크기|위치|색|모양|여부|확인|상태|양상|정도|대칭성|말초|기타|전반|일반|소견|진찰|검사|설명|동의)$/;
+export function peTermParts(terms) {
+  const out = new Set();
+  for (const t of Array.isArray(terms) ? terms : []) {
+    for (const raw of String(t || "").split(/[()·,/—–\-]|\s(?:와|과|및)\s/)) {
+      const p = raw.replace(/\s+/g, "").replace(/(검사|진찰|징후|평가|확인|여부|상태)$/, "").toLowerCase();
+      if (p.length >= 2 && !PE_TERM_SKIP.test(p) && !/동의|설명/.test(p)) out.add(p);
+    }
+  }
+  return [...out];
+}
+const peTermHit = (parts, t) => {
+  if (!parts.length) return false;
+  const flat = String(t || "").replace(/\s+/g, "").toLowerCase();
+  return parts.some((p) => flat.includes(p));
+};
+
 export function auditMarks(record, history, opts = {}) {
   const marks = record && record.marks;
   if (!marks || !Array.isArray(history)) return [];
   const turns = history.filter((h) => h.role === "user").map((h) => String(h.text || ""));
+  const peParts = peTermParts(opts.peTerms);
   const said = turns.filter((t) => !CUE.test(t)).map((t) => t.replace(/\([^)]*\)/g, " "));
   const peStart = turns.findIndex((t) => /^\s*진찰\s*$/.test(t) || PAREN_EXAM.test(t));
   const any = (re, list = said) => list.some((t) => re.test(t));
@@ -492,7 +524,7 @@ export function auditMarks(record, history, opts = {}) {
     for (const k of ["vitals", "pe1", "pe2", "consent"]) cap(k, "X", "진찰을 하지 않음");
   } else {
     const acts = turns.filter((t, i) => i > peStart && !CUE.test(t)).map((t) => t.replace(/\([^)]*\)/g, " ") + " " + t);
-    if (!acts.some((t) => CHECKS.examAct.test(t) || PAREN_EXAM.test(t))) {
+    if (!acts.some((t) => CHECKS.examAct.test(t) || PAREN_EXAM.test(t) || peTermHit(peParts, t))) {
       for (const k of ["pe1", "pe2"]) cap(k, "X", "진찰 신호 뒤에 진찰 동작 발화 없음");
     }
   }
@@ -512,9 +544,10 @@ export function auditMarks(record, history, opts = {}) {
     if (firstAct < 0) firstAct = turns.findIndex((t, i) => i > peStart && !CUE.test(t));
     const end = firstAct < 0 ? turns.length : firstAct + 1;
     const around = turns.slice(Math.max(0, peStart - 1), end).filter((t) => !CUE.test(t)).map((t) => t.replace(/\([^)]*\)/g, " "));
+    const specific = any(CHECKS.consentSpecific, around) || around.some((t) => peTermHit(peParts, t));
     if (!any(CHECKS.consent, around)) cap("consent", "X", "진찰 전 설명·동의 발화 없음");
-    else if (!(any(CHECKS.consentSpecific, around) && any(CHECKS.consentPermit, around))) {
-      cap("consent", "△", any(CHECKS.consentSpecific, around) ? "허락을 구하거나 불편하면 알려 달라는 안내 없음" : "무엇을 진찰할지 구체적인 설명 없음");
+    else if (!(specific && any(CHECKS.consentPermit, around))) {
+      cap("consent", "△", specific ? "허락을 구하거나 불편하면 알려 달라는 안내 없음" : "무엇을 진찰할지 구체적인 설명 없음");
     }
   }
   return changes;
