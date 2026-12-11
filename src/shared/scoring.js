@@ -557,12 +557,23 @@ export function dropFakeQuotes(text, history) {
   const fixed = head.split("\n").map((line) => {
     if (!/[:：]\s*(?:\*\*)?\s*(?:O|△)(?![A-Za-z가-힣])/.test(line)) return line;
     let dropped = false;
-    const out = line.replace(/\s*\(?\s*["“]([^"”\n]{2,200})["”]\s*\)?/g, (m, q) => {
+    // 인용만 표시(\u0000)로 바꾼 뒤 그 둘레의 쉼표·괄호를 짝 맞춰 정리한다. 괄호를 통째로 지우면
+    // 'O("…", 모두 수행)' 이 'O, 모두 수행)' 으로 깨져 결과 창에 날것으로 보였다(2026-12-09 3차 점검).
+    const marked = line.replace(/["“]([^"”\n]{2,200})["”]/g, (m, q) => {
       if (quoteInTalk(q, talks)) return m;
       dropped = true;
-      return "";
+      return "\u0000";
     });
-    return dropped ? out.replace(/\s*[,，]\s*(?=[,，)]|$)/g, "").replace(/\(\s*\)/g, "").trimEnd() + " (인용한 말이 대화에 없어 뺌)" : line;
+    if (!dropped) return line;
+    const out = marked
+      .replace(/\s*\(\s*(?:\u0000\s*[,，;]?\s*)+\)/g, "") // ("…") · ("…", "…")
+      .replace(/(?:\u0000\s*[,，;]\s*)+/g, "") // "…", 나머지
+      .replace(/\s*[,，;]?\s*\u0000/g, "") // 나머지, "…"
+      .replace(/\(\s*\)/g, "")
+      .replace(/\s*[-–—:]\s*$/, "")
+      .trimEnd();
+    // 근거 괄호가 남아 있으면 그 안에 덧붙여야 한 칸의 근거로 읽힌다 — "O (모두 수행 · 인용한 말이 대화에 없어 뺌)".
+    return /\)$/.test(out) ? `${out.slice(0, -1)} · 인용한 말이 대화에 없어 뺌)` : `${out} (인용한 말이 대화에 없어 뺌)`;
   });
   return fixed.join("\n") + tail;
 }

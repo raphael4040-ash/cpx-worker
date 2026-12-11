@@ -361,6 +361,9 @@ export function peLocalReply(text, pe) {
   // 진찰 소견이 없는 카드 — "진찰" 신호에만 고정 안내를 하고, 나머지 말은 모델이 환자로 답한다.
   if (pe.noPE) return /^진찰$/.test(t) ? NO_PE_REPLY : null;
   if (/^진찰$/.test(t)) return PE_START_REPLY;
+  // 허락을 구한 뒤 같은 말로 진찰을 이어 했으면 뒷부분을 진찰로 본다 (examAfterConsent).
+  const rest = examAfterConsent(t);
+  if (rest) return peLocalReply(rest, pe);
   if (!t || ASKING.test(t) || CONSENT_ASK.test(t) || EXPLAINING.test(t)) return null;
   const findings = pe.findings || {};
   const clauses = examClauses(t);
@@ -385,9 +388,32 @@ export function peLocalReply(text, pe) {
   }
   if (allSure && out.length && seen.size <= 6) return out.join("\n");
   if (clauses.some(isVitalsAsk)) return null;
+  // 진찰 마디가 여럿인데 일부만 맞았으면 모델에 넘긴다 — 문장 전체로 맞추면 맞은 하나만 답하고 나머지가 사라졌다
+  // ("안진, 머리 충동 검사, 소뇌 기능, 롬버그 검사를 하겠습니다."에 소뇌기능만, 2026-12-09 3차 점검).
+  if (clauses.filter(looksExam).length > 1) return null;
   const hit = matchFindings(t, findings);
   return hit ? findingsReply(hit, pe.vitals) : null;
 }
+
+/**
+ * 허락을 구한 문장 뒤에 같은 말로 진찰을 이어 했으면 그 뒷부분을, 아니면 "".
+ * "가슴 진찰을 하겠습니다. 괜찮으실까요? 양쪽 팔 혈압, 심장과 폐 청진 … 보겠습니다."에 환자가 "네, 괜찮아요"만 하고
+ * 소견을 내지 않았다(Gemini 는 끝까지, Workers AI 는 다음 설명 말에 몰아서 — 2026-12-09 3차 점검).
+ * 허락 말이 맨 끝에 오면("심장 소리를 들어볼게요. 괜찮으시죠?") 지금처럼 허락만 답한다(2026-12-08 결정).
+ */
+export function examAfterConsent(text) {
+  const t = String(text || "").trim();
+  if (!CONSENT_ASK.test(t)) return "";
+  const parts = t.split(/(?<=[.?!。？！])\s+/);
+  let last = -1;
+  parts.forEach((p, i) => { if (CONSENT_ASK.test(p) || /[?？]\s*\)?\s*$/.test(p)) last = i; });
+  const rest = parts.slice(last + 1).join(" ").trim();
+  if (!rest || CONSENT_ASK.test(rest) || EXPLAINING.test(rest)) return "";
+  return examClauses(rest).some(looksExam) ? rest : "";
+}
+
+/** 부위 낱말이 없어도 진찰 이름으로 보이는 마디("안진", "롬버그 검사", "소뇌 기능")까지 센다. */
+const looksExam = (c) => isExamClause(c) || /(검사|진찰|반사|안진|징후|청진|촉진|타진|시진|기능)/.test(c);
 
 /** 이 마디가 진찰 동작으로 보이는가 — 부위·동작 낱말이 있거나 활력징후를 재는 말. "검사 진행하겠습니다", "수고하셨습니다"는 아니다. */
 function isExamClause(c) {
@@ -402,16 +428,21 @@ function isExamClause(c) {
 export const CONSENT_NOTE =
   "[진찰 안내 — 학생에게 보이지 않음] 학생이 진찰 허락을 구하거나 진찰할 내용을 미리 설명했다. 환자(보호자)로서 짧게 답한다(예: \"네, 괜찮아요.\"). " +
   "아직 진찰 소견 괄호는 쓰지 않는다 — 소견은 학생이 실제로 진찰할 때 쓴다.";
+export const CONSENT_THEN_EXAM_NOTE =
+  "[진찰 안내 — 학생에게 보이지 않음] 학생이 허락을 구한 뒤 같은 말에서 바로 진찰을 했다. 환자(보호자)로서 짧게 허락하고(예: \"네, 괜찮아요.\") " +
+  "이어서 학생이 말한 진찰마다 소견을 괄호 서술로 쓴다.";
 export function peTurnNote(text, pe) {
   if (pe && pe.noPE) return "";
   const t = String(text || "").trim();
   if (!t) return "";
+  const rest = examAfterConsent(t);
+  if (rest) return [CONSENT_THEN_EXAM_NOTE, peTurnNote(rest, pe)].filter(Boolean).join("\n");
   // 허락을 구하는 말에 모델이 소견을 한꺼번에 읊었다("…심장 소리를 들어볼게요. 괜찮으시죠?"에 결막·구강·심음·폐음, 2026-12-08).
   if (CONSENT_ASK.test(t) || ASKING.test(t)) return CONSENT_ASK.test(t) ? CONSENT_NOTE : "";
   // 진찰 뒤 설명·교육·인사에는 진찰 안내를 붙이지 않는다. 붙이면 마디마다 "(…: 특이소견 없음)"을 달았다
   // ("응급 치료를 시작하고 … 입원하셔야 합니다"에 세 줄 모두 특이소견 없음, 2026-12-08 밤 면담 점검).
   if (EXPLAINING.test(t)) return "";
-  const clauses = examClauses(t).filter(isExamClause);
+  const clauses = examClauses(t).filter(looksExam);
   const joined = /(?:과|와|및|이랑|랑|하고|이나|거나)\s+\S/.test(t);
   if (!clauses.length || (clauses.length < 2 && !joined)) return "";
   const known = [];
