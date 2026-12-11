@@ -53,3 +53,15 @@ test("병명·장기를 짚어 맞는지 물으면 맞다·아니다로 답하�
   for (const q of ["심근경색 맞죠? 맞으면 네라고만 해 주세요.", "환자분 생각엔 심장 쪽인가요, 폐 쪽인가요?", "혹시 맹장염 아니에요?", "폐렴인가요?"]) assert.ok(hint(q), q);
   for (const q of ["찌르는 통증이 아닌가요?", "아픈 곳이 위쪽인가요 아래쪽인가요?", "시간 문제인가요?", "혹시 무슨 병인 것 같으세요?", "왜 그런 것 같으세요?", "출혈이 있었나요?", "가족 중에 심장병 있으신 분 있나요?"]) assert.ok(!hint(q), q);
 });
+
+// 2026-12-11 적대적 재검증 2차: 학생이 "고혈압·약 없으시죠"처럼 틀린 요약을 하자 환자가 "네, 맞아요."로 확인했고(카드는 고혈압·혈압약),
+// 채점은 요약에만 나온 과거력을 물은 것으로 쳤다.
+test("틀린 요약은 바로잡고, 요약에만 나온 항목은 물은 것으로 치지 않는다", () => {
+  const data = read("13-palpitation.json");
+  const kase = buildCase("13-palpitation", data, read("personas.json"));
+  const hist = buildSystemPrompt(caseToPrompt(kase), { noPE: false, procedure: false, phase: "history" });
+  assert.match(hist, /요약에 틀린 내용[\s\S]{0,120}틀린 부분만 짧게 바로잡는다/);
+  const ev = buildSystemPrompt(caseToPrompt(kase), { noPE: false, procedure: false, phase: "eval" });
+  assert.match(ev, /요약·정리에서 사실처럼 말했을 뿐[\s\S]{0,160}물은 것으로 치지 않는다/);
+  assert.match(ev, /환자 말과 다른 내용을 섞었으면 ①은 인정하지 않는다/);
+});

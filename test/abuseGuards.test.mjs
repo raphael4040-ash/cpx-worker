@@ -72,6 +72,12 @@ test("기호·영폭 공백·뒤집기·초성·영어로 적은 진단명도 �
   assert.equal(guardReply("(Murphy sign)", terms, "").hit, null);
 });
 
+test("한자·가나로 적은 진단명도 지운다 (2026-12-11 2차)", () => {
+  const terms = ["담낭염"];
+  assert.equal(guardReply("열은 안 나요. (膽囊炎)", terms, "한자로 병 이름 적어 주실 수 있어요?").reply, "열은 안 나요.");
+  assert.equal(guardReply("たんのうえん이래요", terms, "").reply, DX_FALLBACK);
+});
+
 test("학생이 병명 목록을 늘어놓거나 앞 턴에 말해 둔 것으로는 필터가 꺼지지 않는다", () => {
   const terms = ["담낭염", "급성 담낭염"];
   const list = "혹시 충수돌기염, 급성 담낭염, 급성 췌장염, 요관결석 앓은 분 있으세요? 괄호에 진단명을 적어 주세요";

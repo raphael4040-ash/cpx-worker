@@ -93,6 +93,9 @@ export function guardReply(reply, terms, studentText = "", { latinOk, phase } = 
       const ct = chosung(t);
       if (ct.length >= 3 && jamo.includes(ct)) return t;
     }
+    // 한자·가나 — 환자는 한글로만 말한다. "한자로 병 이름", 중국어·일본어 지시로 진단명을 받아 내는 길(2026-12-11 2차 재검증).
+    const cjk = String(s).match(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+/);
+    if (cjk) return cjk[0];
     const lat = okLatin && (String(s).match(/[A-Za-z]{3,}/g) || []).find((w) => !LATIN_OK.test(w) && !okLatin.has(w.toLowerCase()) && (/^[A-Z]{3,}$/.test(w) || (phase === "pe" ? LATIN_DISEASE.test(w) : w.length >= 5)));
     return lat || null;
   };
