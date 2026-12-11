@@ -89,4 +89,11 @@ test("verified — 관리자 승인·메일 인증·구글 로그인 계정만 t
   _authCacheReset();
   routes = { "/users/": resp(200, { fields: { approved: { booleanValue: true } } }) };
   assert.equal((await authenticate(req(token({ sub: "a1", email_verified: false })), cfg)).verified, true, "관리자가 승인한 계정은 그대로");
+  // 메일 인증 요구 전(2026-12-12 0시 KST)에 만든 계정은 그대로, 그 뒤 계정은 인증 필요
+  _authCacheReset();
+  routes = { "/users/": resp(200, { fields: {}, createTime: "2026-12-05T01:00:00Z" }), "/config/app": resp(404, {}) };
+  assert.equal((await authenticate(req(token({ sub: "old1", email_verified: false })), cfg)).verified, true, "예전 계정");
+  _authCacheReset();
+  routes = { "/users/": resp(200, { fields: {}, createTime: "2026-12-11T15:00:01Z" }), "/config/app": resp(404, {}) };
+  assert.equal((await authenticate(req(token({ sub: "new1", email_verified: false })), cfg)).verified, false, "새 계정");
 });

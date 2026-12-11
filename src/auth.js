@@ -53,10 +53,14 @@ export async function authenticate(request, cfg) {
   // 관리자가 계정 목록에서 "AI 면담 끄기"를 한 계정(aiInterview === false). 사이트는 면담 탭을 숨기기만 하므로
   // 여기서도 막아야 한다 — 예전에는 끈 계정도 개발자 도구로 /ai/start 를 불러 무료 한도를 쓸 수 있었다(2026-11-30 점검).
   let aiOff = false;
+  let legacy = false;
   if (res.ok) {
     let fields;
     try {
-      fields = (await res.json())?.fields;
+      const docJson = await res.json();
+      fields = docJson?.fields;
+      // 메일 인증 요구 전에 만든 계정(users 문서 생성 시각, 서버가 정하는 값)은 그대로 둔다(2026-12-11 사용자 결정).
+      legacy = typeof docJson?.createTime === "string" && Date.parse(docJson.createTime) < EMAIL_VERIFY_FROM;
     } catch {
       return UNAVAILABLE;
     }
@@ -77,7 +81,7 @@ export async function authenticate(request, cfg) {
   }
   // verified — AI 면담을 열어 줄 계정: 관리자, 관리자가 승인한 계정(approved), 메일 인증·구글 로그인 계정.
   // 승인제가 꺼진 채 이메일 가입이 열려 있어 가짜 메일 계정을 끝없이 만들어 계정당 AI 한도를 우회할 수 있었다(2026-12-11 적대적 검증 3차, 사용자 결정).
-  const result = { uid, aiOff: aiOff && uid !== cfg.ownerUid, verified: uid === cfg.ownerUid || approved || emailOk };
+  const result = { uid, aiOff: aiOff && uid !== cfg.ownerUid, verified: uid === cfg.ownerUid || approved || emailOk || legacy };
   const until = Math.min(now + AUTH_CACHE_MS, expMs || now);
   if (until > now) {
     if (AUTH_CACHE.size >= AUTH_CACHE_MAX) {
@@ -88,6 +92,9 @@ export async function authenticate(request, cfg) {
   }
   return result;
 }
+
+// 이 시각(2026-12-12 00:00 KST) 뒤에 만든 이메일 가입 계정부터 메일 인증을 받는다. 그 전 계정은 인증 없이 그대로 쓴다.
+export const EMAIL_VERIFY_FROM = Date.parse("2026-12-11T15:00:00Z");
 
 const UNAVAILABLE = Object.freeze({ error: "auth_unavailable", status: 503 });
 

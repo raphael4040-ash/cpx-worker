@@ -68,7 +68,8 @@ export async function handleAiStart(request, env, cfg, cors) {
   const user = await authenticate(request, cfg);
   if (user.error) return json({ error: user.error }, user.status, cors);
   if (user.aiOff) return json({ error: "ai_disabled", hint: "관리자가 이 계정의 AI 면담을 꺼 두었습니다." }, 403, cors);
-  // 메일 인증 안 한 이메일 가입 계정은 AI 면담을 시작하지 못한다. 연습·점검 계정(AI_UNLIMITED_UIDS·AI_TESTER_UIDS)은 뺀다.
+  // 메일 인증 안 한 이메일 가입 계정은 AI 면담을 시작하지 못한다(2026-12-12 0시 KST 전에 만든 계정은 auth.js 에서 통과).
+  // 연습·점검 계정(AI_UNLIMITED_UIDS·AI_TESTER_UIDS)은 뺀다.
   if (user.verified === false && !isUnlimitedUser(user.uid, cfg, env) && !isTesterUser(user.uid, cfg, env)) {
     return json({ error: "email_unverified", hint: "이메일 인증을 마친 계정만 AI 면담을 쓸 수 있습니다. 받은 인증 메일의 링크를 눌러 주세요." }, 403, cors);
   }
