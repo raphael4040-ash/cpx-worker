@@ -39,3 +39,13 @@ test("코칭은 학생 말을 인용할 수 있을 때만 감별을 칭찬하고
   assert.match(p, /추정 진단\)을 환자에게 말했는지/);
   assert.match(p, /환자가 먼저 말한 단서나 진찰 소견은 학생이 "확인했다"가 아니라/);
 });
+
+test("학생이 말하지 않은 병을 학생이 의심했다고 쓰지 않게 단서를 주어로 쓰라고 한다 (2026-12-11 밤)", () => {
+  for (const phase of ["eval", "all"]) {
+    const p = buildSystemPrompt(chest(), { phase });
+    assert.match(p, /"의심했다·생각했다·고려했다"고 쓰는 것도 같다/, phase);
+    assert.match(p, /학생을 주어로 쓰지 말고 단서를 주어로 쓴다/, phase);
+    assert.match(p, /충수염을 의심했으나"\(X\) → "오른쪽 아랫배 통증과 반발통은 충수염을 가리킨다"\(O\)/, phase);
+  }
+  for (const phase of ["history", "pe"]) assert.doesNotMatch(buildSystemPrompt(chest(), { phase }), /단서를 주어로/, phase);
+});

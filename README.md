@@ -4,6 +4,7 @@ cpxpert.web.app 의 웹 면담을 처리하는 서버입니다. Cloudflare Worke
 
 - `/interview/start` — 케이스를 뽑아 본인 키(Gemini)로 면담할 때 쓸 시스템 프롬프트를 내줍니다.
 - `/interview/ai/*` — "키 없이" 면담: Workers AI → 운영자 Gemini → OpenRouter 순으로 환자를 연기하고 채점합니다.
+- `/interview/friend/*` — 친구 연습(사람이 환자·채점자를 맡는 모드): 환자 카드·채점 기준과 학생용 지시문을 내줍니다. AI 를 부르지 않습니다.
 
 케이스 카드 원본(`src/cases`), 주제별 채점표(`refs/`), 카드 점검 도구(`tools/cards/`)도 이 저장소에 있습니다.
 카드를 고친 뒤에는 `npm run check-cards`, 카드 파일을 추가·삭제했으면 `npm run manifest`.
@@ -56,6 +57,20 @@ Firestore 에 직접 씁니다.
 
 ---
 
+## 평가문 구성
+
+평가 턴(사용자가 "평가"를 누른 뒤)에만 채점 지시가 프롬프트에 들어갑니다(`src/interviewPrompt.js`, 문진·진찰 턴에는 없음).
+모델이 내는 평가문은 점수표와 근거, 잘한 점·개선점, **임상추론 코칭**(감별진단·검사·처치·설명 세 칸, 점수와 무관한 조언),
+그리고 맨 끝의 `cpx-record` 기록 블록입니다.
+
+- **대화 확인 보정** — 모델이 적은 마크를 실제 대화와 맞추고 점수를 다시 계산합니다(`src/evalAudit.js`).
+  규칙은 사이트와 같은 `src/shared/scoring.js` 이고, 원본은 사이트 저장소의 `docs/scoring.js` 입니다
+  (`node scripts/sync-scoring.mjs` 로 복사). 진찰 낱말은 시나리오 진찰 소견 이름(`pe.findings` 키)도 인정합니다.
+- **임상추론 코칭** — 사이트(`docs/coaching.js`)가 "임상추론 코칭" 제목과 세 칸 이름(`COACHING_LABELS`)으로 찾아 따로 그립니다.
+  칸 이름을 바꾸면 사이트도 함께 바꿉니다. 학생이 하지 않은 말·감별·의심을 했다고 쓰지 않도록 규칙을 두었습니다
+  (`test/coaching.test.mjs`). 코칭 내용으로 마크를 바꾸지 않습니다.
+- 나쁜 소식 전하기는 SPIKES 기준으로, 술기·상담 주제는 코칭 세 칸을 그 주제에 맞게 읽습니다.
+
 ## 배포 — `main` 에 푸시하면 자동
 
 `main` 에 `src/`·`test/`·`wrangler.toml`·`package.json` 변경이 들어오면 GitHub Actions
@@ -106,7 +121,7 @@ Cloudflare Rate Limiting 바인딩(KV 를 쓰지 않음)으로 IP 당 요청 수
 
 | 바인딩 | 경로 | 한도 |
 |---|---|---|
-| `IV_LIMITER` | `/interview/start` (로그인 불필요) | 10회/분 |
+| `IV_LIMITER` | `/interview/start`, `/interview/friend/*` (로그인 불필요) | 10회/분 |
 | `AI_START_LIMITER` | `/interview/ai/start` | 10회/분 |
 | `AI_KEYS_LIMITER` | `/interview/ai/keys` | 30회/분 |
 
@@ -126,4 +141,6 @@ Cloudflare Rate Limiting 바인딩(KV 를 쓰지 않음)으로 IP 당 요청 수
 |---|---|
 | `POST /interview/start` | 본인 키 면담용 시스템 프롬프트 (로그인 불필요, IP 당 요청 제한) |
 | `POST /interview/ai/*` | "키 없이" 면담 — start·chat·handoff·status·usage(·history·day)·keys·limits·scenarios (`src/aiRoutes.js`) |
+| `POST /interview/friend/start` | 친구 연습 — 케이스를 뽑아 환자 카드·지시문·주제별 세부 채점 기준과 4자리 방 코드를 줍니다. 지시문만 D1 에 3시간 둡니다 (`src/friendRoutes.js`) |
+| `POST /interview/friend/door` | 친구 연습 — 학생 기기가 방 코드로 지시문만 받습니다(환자 카드·진단은 나가지 않음) |
 | `GET /health` | 헬스체크 (`version` = `src/worker.js` 의 `WORKER_VERSION`) |
