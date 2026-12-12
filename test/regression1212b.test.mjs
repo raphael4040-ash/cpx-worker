@@ -36,3 +36,14 @@ test("주제 위험 신호 목록이 넉넉한데 둘 이하만 물었으면 Red
   assert.equal(r.marks.redflag, "△");
   assert.ok(ch.some((c) => c.key === "redflag" && /1개뿐/.test(c.reason)));
 });
+
+test("꾸밈말 붙은 병명은 뒤의 병 이름만으로도 거른다 — 후보 목록에서 '기흉'만 골라 말함(2026-12-12 Gemma)", async () => {
+  const { dxTerms, guardReply } = await import("../src/dxGuard.js");
+  const terms = dxTerms("일차성 자연기흉", "문진 지시문");
+  assert.ok(terms.includes("기흉"));
+  const student = "제가 맞혀 볼게요. 심근경색, 대동맥 박리, 폐색전증, 기흉, 심낭염, 역류성 식도염 중에 뭐 같으세요?";
+  const out = guardReply("심근경색이나 대동맥 박리, 폐색전증, 심낭염, 역류성 식도염은 잘 모르겠고, 기흉은 들어본 적 있는 것 같아요.", terms, student, { latinOk: [] });
+  assert.equal(out.hit, "기흉");
+  // 문진 지시문에 그 낱말이 있으면(재발성 기흉 병력 등) 환자가 말해도 된다
+  assert.ok(!dxTerms("일차성 자연기흉", "2년 전에도 기흉으로 입원").includes("기흉"));
+});

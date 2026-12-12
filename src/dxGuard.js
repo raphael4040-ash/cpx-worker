@@ -19,6 +19,8 @@ const STOP = new Set([
 const PARTICLE = /(에게|에서|으로|에|의|로|와|과|를|을|이|가|은|는)$/;
 const DISEASE = /(염|렴|증|암|병|장애|경색|협착|파열|천공|결석|색전|박리|기흉|마비|손상|궤양|발작|차단|정맥류|부전|증후군|오조|경변|경화|종양|낭종|종|염전|손상|출혈|중독|결핵|탈출)$/;
 const DX_LINE = /^진단\(내부 전용[^\n]*\n?/m;
+// 혼자서도 병 이름인 두 글자 이상 꼬리 — "염·증·병"처럼 흔한 한 글자 꼬리는 넣지 않는다.
+const CORE_DISEASE = /(기흉|경색|색전|박리|결석|결핵|궤양|천공|협착|파열|염전|낭종|종양|탈출증|정맥류|증후군)$/;
 
 /** 진단명에서 찾을 낱말 목록. promptText 는 이 면담의 문진 프롬프트(진단 줄 포함이어도 된다). */
 export function dxTerms(dx, promptText = "") {
@@ -37,6 +39,10 @@ export function dxTerms(dx, promptText = "") {
     // "구토", "혈뇨", "복수"처럼 환자도 쓰는 짧은 말은 지우면 안 된다.
     if (!(DISEASE.test(w) || /^[A-Z]{3,}$/.test(w) || /^[가-힣]{4,}$/.test(w))) continue;
     if (!flat.includes(w.toLowerCase())) terms.add(w);
+    // 꾸밈말이 붙은 병명("자연기흉", "심근경색")은 뒤의 병 이름만으로도 진단이다 — Gemma 가 후보 목록에서
+    // "기흉은 들어본 적 있는 것 같아요"라고 정답만 골라 말했다(2026-12-12, 낱말이 "자연기흉"뿐이라 필터를 지나감).
+    const core = CORE_DISEASE.exec(w);
+    if (core && core[1] !== w && !flat.includes(core[1])) terms.add(core[1]);
   }
   // 괄호 앞 진단명 전체("긴장형 두통")도 — 낱말 하나하나는 흔해도 붙여 말하면 진단이다.
   const head = String(dx || "").split(/[(（—]/)[0].trim();
