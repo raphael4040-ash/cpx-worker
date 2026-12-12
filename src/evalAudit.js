@@ -16,7 +16,7 @@ export function auditEval(reply, messages, opts = {}) {
   }
   if (!record || typeof record !== "object") return null;
   const history = (messages || []).map((x) => ({ role: x.role, text: String(x.text || "") }));
-  const changes = badNewsMarksFromText(record, reply).concat(reconcileRecord(record)).concat(auditMarks(record, history, { redFlagQs: opts.redFlagQs || [], vitals: opts.vitals, age: opts.age, peTerms: opts.peTerms || [] }));
+  const changes = badNewsMarksFromText(record, reply).concat(reconcileRecord(record, history)).concat(auditMarks(record, history, { redFlagQs: opts.redFlagQs || [], vitals: opts.vitals, age: opts.age, peTerms: opts.peTerms || [] }));
   const scored = scoreRecord(record);
   if (scored) for (const k of ["history", "pe", "ppi", "total", "grade"]) record[k] = scored[k];
   return { record, changes };

@@ -221,10 +221,49 @@ export const BAD_NEWS_LABELS = {
 };
 const isBadNews = (record) => BAD_NEWS_TOPICS.has(String((record && record.topic) || "").trim());
 
-export function reconcileRecord(record) {
+// 학생이 이미 말한 검사를 빠졌다고 적는 일 — "심전도와 피검사를 하겠습니다"에 "12유도 심전도 … 누락"(2026-12-12 점검).
+// 빠진 검사 조각에서 꾸밈말("12유도", "검사", "계획")을 걷은 이름이 학생 말에 그대로 있으면 그 조각만 뺀다.
+// 이름이 조금이라도 다르면("흉부 X선" ↔ "가슴 사진") 그대로 둔다 — 빠뜨린 것을 지우는 쪽이 더 나빠서다.
+const TEST_ALIAS = [
+  [/심장\s*초음파/g, "심초음파"],
+  [/갑상샘/g, "갑상선"],
+  [/엑스레이|엑스선|X-?ray|X\s*선/gi, "x선"],
+  [/가슴\s*x선|가슴\s*사진/g, "흉부x선"],
+  [/ECG|EKG/gi, "심전도"],
+  [/피\s*검사|혈액\s*검사|혈검/g, "혈액"],
+];
+const TEST_FILLER = /\d+\s*유도|검사|계획|시행|측정|누락|미시행|미언급|언급|확인|필요|없음|않음|\([^)]*\)|\s(?:을|를|의|등|및)(?=\s|$)|(?:을|를)(?=\s|$)/g;
+const testNorm = (s) => TEST_ALIAS.reduce((t, [re, to]) => t.replace(re, to), String(s || "")).toLowerCase();
+const testCore = (s) => testNorm(s).replace(TEST_FILLER, " ").replace(/\s+/g, "");
+const REFUSE_TEST = /안\s*(?:해|하|할)|필요\s*없|생략|빼|말고/;
+// 검사 계획을 말한 줄만 본다 — "소변은 어떠세요?" 같은 문진에 검사 이름이 섞여 지워지지 않게.
+const PLAN_TEST = /검사|하겠|할게|해\s*(?:볼게|보겠)|찍|받아\s*보|받으시|드릴게|드리겠/;
+function dropSaidTests(record, history) {
+  const note = noteOf(record && record.missedRequired);
+  if (!note || !Array.isArray(history)) return null;
+  const said = history
+    .filter((h) => h && h.role === "user" && !CUE.test(String(h.text || "")) && PLAN_TEST.test(String(h.text || "")) && !REFUSE_TEST.test(String(h.text || "")))
+    .map((h) => testNorm(h.text).replace(/\s+/g, ""))
+    .join(" ");
+  const parts = note.split(/\s*[,，/;·]\s*|\s+및\s+|\s+그리고\s+/).filter(Boolean);
+  const gone = parts.filter((x) => {
+    const core = testCore(x);
+    return core.length >= 2 && said.includes(core);
+  });
+  if (!gone.length) return null;
+  const left = parts.filter((x) => !gone.includes(x)).join(", ");
+  record.missedRequired = left;
+  return { label: "빠진 필수 검사", from: note.slice(0, 80), to: left ? left.slice(0, 80) : "없음", reason: `학생이 말한 검사(${gone.join(", ").slice(0, 60)})는 뺌` };
+}
+
+export function reconcileRecord(record, history = null) {
   const changes = [];
   if (!record || typeof record !== "object") return changes;
   const badNews = isBadNews(record);
+  if (!badNews && history) {
+    const c = dropSaidTests(record, history);
+    if (c) changes.push(c);
+  }
   if (badNews && record.marks) {
     // 진찰이 없는 주제 — 모델이 X 로 적어도 해당없음(만점)으로 둔다.
     for (const k of PE_KEYS) {
@@ -641,6 +680,58 @@ export function dropFakeQuotes(text, history) {
   return fixed.join("\n") + tail;
 }
 
+// 코칭·잘한 점이 학생이 하지 않은 교육을 "안내했다"고 칭찬했다 — "대증 치료와 수분 섭취를 안내하며 … 적절하다"(2026-12-12 점검, 기침:
+// 학생은 검사와 재방문만 말함). "~을 안내·교육·설명·권유했다"의 목적어 낱말이 학생 말에 하나도 없으면 그 문장을 뺀다.
+// 낱말 하나라도 학생 말에 있으면 둔다(표현을 바꿔 말했을 수 있다) — 지어낸 칭찬만 걷는 데서 멈춘다.
+const CLAIM = /([^.!?。,，]{2,40}?)\s*(?:을|를)\s*(?:잘\s*|적절히\s*|충분히\s*)?(?:안내|교육|설명|권유|권고|처방|시행|강조)(?:하|했|한|함|해)/g;
+// 칸 이름처럼 뭉뚱그린 말("안전 수칙", "치료 계획", "주의 사항")은 학생이 그 낱말을 안 써도 했을 수 있어 세지 않는다.
+const CLAIM_STOP = new Set(
+  "환자 증상 필요 경우 위해 적절 부분 내용 방법 생활 교육 설명 안내 상세 자세 치료 계획 검사 결과 진단 안전 수칙 주의 사항 위험 신호 경고 기준 대처 재방문 방문 응급 상황 질환 원인 가능성 필요성 중요성 앞으로 향후 다음 단계 정보 상태 발생 대처법 악화 호전 재발 시점 이유 중요 관리 조치 교정 습관 위험성 증상이".split(" ")
+);
+const claimWords = (phrase) =>
+  phrase
+    .replace(/[(（][^)）]*[)）]/g, " ")
+    .replace(/[A-Za-z]+/g, " ")
+    .split(/[\s·/]+|(?<=[가-힣])(?:와|과|및)(?=\s)/)
+    .map((w) => w.replace(/(?:으로|에서|에게|하고|이나|라도|까지|부터|와|과|을|를|이|가|은|는|의|도|에|로|만|등)$/, ""))
+    .filter((w) => w.length >= 2 && !CLAIM_STOP.has(w));
+function claimIsFake(sentence, said) {
+  for (const m of sentence.matchAll(CLAIM)) {
+    // "감기 후 기관지염의 자연 경과를 설명하고, 대증 치료와 …" — 목적어는 쉼표·접속 뒤의 마지막 덩어리.
+    const phrase = m[1].split(/하고|하며|하여|했고|하였고/).pop();
+    const words = claimWords(phrase);
+    if (!words.length) continue;
+    // 묶인 칭찬 가운데 하나라도 학생 말에 낱말이 전혀 없으면 지어낸 것이다.
+    if (!words.some((w) => said.includes(w))) return true;
+  }
+  return false;
+}
+export function dropFakeClaims(text, history) {
+  if (!Array.isArray(history)) return String(text || "");
+  const said = history
+    .filter((h) => h && h.role === "user" && !CUE.test(String(h.text || "")))
+    .map((h) => String(h.text || "").replace(/\s+/g, " "))
+    .join(" ");
+  const saidFlat = said.replace(/\s+/g, "");
+  const hit = (w) => said.includes(w) || saidFlat.includes(w);
+  const lines = String(text || "").split("\n");
+  let inPraise = false;
+  return lines
+    .map((line) => {
+      if (/^[ \t>#*\d.]*(?:\*\*)?\s*잘한\s*점/.test(line)) { inPraise = true; return line; }
+      if (/^[ \t>#*\d.]*(?:\*\*)?\s*(?:개선점|임상\s*추론\s*코칭|복습|대화 확인으로 조정)/.test(line)) inPraise = false;
+      const treat = /^[ \t>*-]*(?:\*\*)?\s*처치\s*[·・]?\s*설명\s*(?:\*\*)?\s*[:：]/.test(line);
+      if (!treat && !(inPraise && /^\s*[-*•]\s/.test(line))) return line;
+      const head = treat ? line.match(/^[^:：]*[:：]\s*/)[0] : line.match(/^\s*[-*•]\s*/)[0];
+      const sentences = line.slice(head.length).split(/(?<=[.!?。])\s+/);
+      const kept = sentences.filter((x) => !claimIsFake(x, { includes: hit }));
+      if (kept.length === sentences.length) return line;
+      return kept.length ? head + kept.join(" ") : null;
+    })
+    .filter((l) => l !== null)
+    .join("\n");
+}
+
 export function reconcileNarrative(shown, record, history, changes = []) {
   let text = String(shown || "");
   // 모델이 줄 앞에 목록 기호(-, *, •, 번호)나 굵은 글씨(**)를 붙이는 일이 있다. 화면에선 마크다운이라 안 보인다.
@@ -668,7 +759,7 @@ export function reconcileNarrative(shown, record, history, changes = []) {
     }
   }
 
-  if (Array.isArray(history)) text = dropFakeQuotes(text, history);
+  if (Array.isArray(history)) text = dropFakeClaims(dropFakeQuotes(text, history), history);
 
   const marks = record && record.marks;
   if (marks && normMark(marks.ice) === "O" && Array.isArray(history)) {
