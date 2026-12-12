@@ -24,9 +24,21 @@ test("하루 요약: 합계와 계정별·주제별", () => {
   assert.equal(s.tokensIn, 300);
   assert.equal(s.gemini, 1);
   assert.equal(s.openrouter, 1);
-  assert.deepEqual(s.users.a, { sessions: 2, neurons: 300, tokensIn: 200, tokensOut: 20, gemini: 1, openrouter: 0 });
+  assert.deepEqual(s.users.a, { sessions: 2, neurons: 300, tokensIn: 200, tokensOut: 20, costUsd: 0, gemini: 1, openrouter: 0 });
   assert.deepEqual(s.topics, { 기침: 2, 구토: 1 });
   assert.equal(compact(s).users, 2);
+});
+
+test("충전금 사용액(달러): 합계·계정별·목록·짧은 줄", () => {
+  const or1 = { ...S("b", "openrouter", 0, "구토"), costUsd: 0.0123 };
+  const or2 = { ...S("b", "openrouter", 0, "기침"), costUsd: 0.0001 };
+  const s = summarize("2026-11-28", [S("a", "workers", 300, "기침"), or1, or2]);
+  assert.equal(s.costUsd, 0.0124);
+  assert.equal(s.users.b.costUsd, 0.0124);
+  assert.equal(s.users.a.costUsd, 0);
+  assert.deepEqual(s.list.map((x) => x.costUsd), [0, 0.0123, 0.0001]);
+  assert.equal(compact(s).costUsd, 0.0124);
+  assert.equal(compact({ day: "2026-10-01", sessions: 1 }).costUsd, 0); // 이 칸이 없던 예전 요약
 });
 
 test("목록: 같은 날은 바꾸고 최신이 위", () => {

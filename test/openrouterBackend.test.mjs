@@ -17,11 +17,17 @@ test("요청 모양과 응답 변환", async () => {
   };
   const r = await callOpenRouter(env, { system: "SYS", msgs: [{ role: "user", text: "어디가 불편하세요?" }], maxTokens: 512, temperature: 0.8 }, fetchFn);
   assert.equal(r.response, "배가 아파요.");
-  assert.deepEqual(r.usage, { prompt_tokens: 100, completion_tokens: 5 });
+  assert.deepEqual(r.usage, { prompt_tokens: 100, completion_tokens: 5, cost: 0 });
   assert.equal(sent.body.model, DEFAULT_OPENROUTER_MODEL);
   assert.equal(sent.body.messages[0].role, "system");
   assert.equal(sent.body.messages[1].content, "어디가 불편하세요?");
   assert.match(sent.init.headers.Authorization, /^Bearer /);
+});
+
+test("응답의 usage.cost(달러)를 그대로 넘긴다 — 면담별 충전금 사용액 기록용", async () => {
+  const fetchFn = async () => new Response(JSON.stringify({ choices: [{ message: { content: "네." } }], usage: { prompt_tokens: 5000, completion_tokens: 20, cost: 0.000345 } }), { status: 200 });
+  const r = await callOpenRouter(env, { system: "", msgs: [], maxTokens: 1, temperature: 0 }, fetchFn);
+  assert.equal(r.usage.cost, 0.000345);
 });
 
 test("충전금 부족 402 는 dead, 429 는 busy", async () => {
