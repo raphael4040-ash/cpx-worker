@@ -18,7 +18,7 @@
  * 상한을 10,000 이 아니라 9,000 으로 잡았다. 무료 플랜 계정이면 10,000 을 넘는 순간
  * Cloudflare 가 알아서 에러를 내므로 과금은 생기지 않는다(그때도 아래에서 같은 안내로 바꿔 보여준다).
  */
-import { historyReply } from "./historyMatch.js";
+import { historyReply, historyBundleNote } from "./historyMatch.js";
 import { newSigKey, signReply, verifyAssistantTurns } from "./replySig.js";
 import { dxTerms, guardReply, latinAllow } from "./dxGuard.js";
 import { allowRequest } from "./guards.js";
@@ -399,7 +399,7 @@ export async function handleAiChat(request, env, cfg, cors) {
     const talk = phase === "eval" ? sanitizeForEval(messages) : messages;
     // 진찰 턴에 여러 진찰을 묶어 말했으면 마디 목록과 이미 맞춘 소견을 붙여 일부만 답하지 않게 한다 (peMatch.js peTurnNote).
     const peNote = phase === "pe" && session.pe ? peTurnNote(messages[messages.length - 1].text, session.pe) : "";
-    const note = phase === "eval" ? evalNote(messages, session.misconduct) : [rudeNote(messages), peNote, orientationNote(messages[messages.length - 1].text, now)].filter(Boolean).join("\n");
+    const note = phase === "eval" ? evalNote(messages, session.misconduct) : [rudeNote(messages), peNote, phase === "history" ? historyBundleNote(messages[messages.length - 1].text) : "", orientationNote(messages[messages.length - 1].text, now)].filter(Boolean).join("\n");
     const turn = withNote(withTurnReminder(talk, systemPrompt), note);
     let result = await run(turn);
     reply = extractReply(result);

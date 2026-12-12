@@ -180,3 +180,28 @@ export function historyReply(text, facts) {
   if (/안녕/.test(probe) && (nameQ || ageQ)) reply = "안녕하세요. " + reply;
   return reply;
 }
+
+/**
+ * 문진에서 서너 가지를 쉼표로 묶어 물었을 때 모델이 맨 앞 항목을 건너뛰었다 —
+ * "열, 숨참, 가슴 통증, 쌕쌕거림은요?"에 숨참부터 답하고 열은 빠짐(2026-12-12 점검, Gemini). 지시문 ① 묶음 질문 규칙만으로는 모자라
+ * 이번 말의 묶인 항목을 차례로 적어 붙인다. 쉼표로 셋 이상 이어진 짧은 이름만 센다 — 애매하면 붙이지 않는다.
+ */
+const BUNDLE_TAIL = /(?:은요|는요|이요|요|은|는|이|가|도|이나|나|랑|이랑|하고|이라든가|라든가|같은\s*건|같은\s*거)$/;
+export function historyBundleNote(text) {
+  const items = [];
+  // 물음표로 끝나는 마디만 본다 — "네, 그렇군요, 알겠습니다" 같은 맞장구는 질문이 아니다.
+  for (const clause of String(text || "").match(/[^?？.!。]+[?？]/g) || []) {
+    const parts = clause.replace(/[?？]$/, "").split(/\s*[,，]\s*/);
+    if (parts.length < 3) continue;
+    // 첫 조각은 앞말이 붙어 있을 수 있다("혹시 열") — 마지막 낱말 둘까지만 이름으로 본다.
+    const names = parts.map((p, i) => {
+      let w = p.trim().replace(/\s+(?:있으세요|없으세요|있나요|없나요|있어요|어때요|어떠세요|하세요|나세요).*$/, "");
+      if (i === 0) w = w.split(/\s+/).slice(-2).join(" ").replace(/^(?:혹시|그리고|또|그럼)\s*/, "");
+      return w.replace(BUNDLE_TAIL, "").trim();
+    });
+    if (names.some((n) => !n || n.length > 12)) continue;
+    items.push(...names);
+  }
+  if (items.length < 3) return "";
+  return `[연기 지시 — 학생에게 보이지 않음] 이번 질문에 묶인 항목: ${items.join(" / ")}. 이 순서대로 하나도 빠뜨리지 말고 각각 카드대로 답하세요(없으면 "~는 없고"로 잇기). 새 병력은 만들지 않습니다.`;
+}
