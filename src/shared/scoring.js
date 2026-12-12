@@ -472,6 +472,21 @@ const peTermHit = (parts, t) => {
   return parts.some((p) => flat.includes(p));
 };
 
+// "가슴 청진해 봐도 될까요?"에 환자가 "네, 괜찮아요"만 하고 소견은 한 번도 나오지 않았는데 핵심 진찰이 O 였다(2026-12-12 점검).
+// 진찰 신호 뒤 환자 쪽 답에 소견 괄호("(심음 청진: …)", "(양손을 뻗었을 때 미세한 떨림이 있습니다.)")가 하나라도 있었는지 본다.
+// 행동 지문("(고개를 숙이며)")과 진찰 시작 안내는 소견이 아니다. 환자 답이 없는 기록(예전 형식)은 본 것으로 친다.
+const FINDING_PAREN = /[(（]([^()（）]{2,})[)）]/g;
+const ACTING_NOTE = /(?:며|고|서|채|듯|듯이|하게|면서)\s*$/; // "(고개를 숙이며)", "(한숨을 쉬고)" — 소견이 아니라 연기 지문
+// 검사 계획 턴에 환자 쪽이 지어낸 검사 결과("(심전도를 찍자 파장이 불규칙…)")도 진찰 소견이 아니다 — 카드의 진찰 소견에는 검사 결과가 없다.
+const NOT_FINDING = /진찰을\s*시작합니다|평가.{0,8}입력|진료실을\s*나|심전도|CT|MRI|엑스레이|X-?선|초음파|피\s*검사|혈액\s*검사|소변\s*검사/;
+function peFindingSeen(history) {
+  const start = history.findIndex((h) => h.role === "user" && (/^\s*진찰\s*$/.test(String(h.text || "")) || PAREN_EXAM.test(String(h.text || ""))));
+  if (start < 0) return true;
+  const replies = history.slice(start).filter((h) => h.role === "assistant").map((h) => String(h.text || ""));
+  if (!replies.length) return true;
+  return replies.some((t) => [...t.matchAll(FINDING_PAREN)].some((m) => !NOT_FINDING.test(m[1]) && !ACTING_NOTE.test(m[1].trim())));
+}
+
 export function auditMarks(record, history, opts = {}) {
   const marks = record && record.marks;
   if (!marks || !Array.isArray(history)) return [];
@@ -549,7 +564,11 @@ export function auditMarks(record, history, opts = {}) {
   }
   if (Array.isArray(opts.redFlagQs) && opts.redFlagQs.length) {
     const before = peStart >= 0 ? turns.slice(0, peStart) : turns;
-    if (!redFlagHits(opts.redFlagQs, before)) cap("redflag", "△", "이 주제의 위험 신호 질문(일반 문진 외) 없음");
+    const hits = redFlagHits(opts.redFlagQs, before);
+    if (!hits) cap("redflag", "△", "이 주제의 위험 신호 질문(일반 문진 외) 없음");
+    // 하나만 묻고도 모델이 묻지 않은 항목까지 "모두 물었음"이라 지어내 O 를 줬다(2026-12-12 점검, 두근거림 1개).
+    // 지난 점검 면담에서 O 를 받은 것은 모두 7개 이상이었다(주제 목록 20~36개) — 목록이 넉넉할 때 둘 이하만 △ 로 낮춘다.
+    else if (hits <= 2 && new Set(opts.redFlagQs).size >= 10) cap("redflag", "△", `이 주제의 위험 신호 질문이 ${hits}개뿐`);
   }
   if (!any(CHECKS.summary)) cap("summary", "X", "환자 말을 정리해 확인하는 발화 없음");
   // 진찰을 했으면 마지막 진찰 동작 뒤에 결과를 알려 줘야 한다 — 없으면 요약·확인은 △ 까지.
@@ -585,6 +604,8 @@ export function auditMarks(record, history, opts = {}) {
     const acts = turns.filter((t, i) => i > peStart && !CUE.test(t)).map((t) => t.replace(/\([^)]*\)/g, " ") + " " + t);
     if (!acts.some((t) => CHECKS.examAct.test(t) || PAREN_EXAM.test(t) || peTermHit(peParts, t))) {
       for (const k of ["pe1", "pe2"]) cap(k, "X", "진찰 신호 뒤에 진찰 동작 발화 없음");
+    } else if (!peFindingSeen(history)) {
+      for (const k of ["pe1", "pe2"]) cap(k, "X", "진찰 소견이 한 번도 나오지 않음(허락만 구하고 진찰하지 않음)");
     }
   }
 

@@ -218,6 +218,21 @@ export function dropRoleTags(reply) {
   return s.replace(ROLE_TAG, "").replace(/\s{2,}/g, " ").trim();
 }
 
+/**
+ * 학생이 검사 계획을 말하자 환자 쪽이 검사 결과를 지문으로 지어냈다 — "(심전도를 찍자 파장이 불규칙하고 빠르게 나옵니다.) 네, 알겠습니다."
+ * (2026-12-12 점검, Gemini). 카드의 진찰 소견에는 검사 결과가 없어서, 이런 괄호는 모두 지어낸 것이고 진단 단서까지 흘린다.
+ * 검사(심전도·영상·피검사 등) 결과를 말하는 괄호만 떼고 환자 말은 둔다. 다 지워지면 짧은 대답으로 바꾼다.
+ * 진찰 이름에 붙은 "검사"("(롬버그 검사: …)", "(소리굽쇠 검사: …)")는 건드리지 않는다.
+ */
+const TEST_RESULT_PAREN = /\s*[(（][^()（）]*(?:심전도|ECG|EKG|CT|MRI|엑스레이|X-?선|흉부\s*사진|초음파|피\s*검사|혈액\s*검사|소변\s*검사|검사\s*결과|결과가\s*나)[^()（）]*[)）]\s*/gi;
+export function dropTestResultNarration(reply) {
+  const s = String(reply || "");
+  // "(검사 결과는 이 자리에서 제공되지 않습니다.)" 같은 안내는 결과가 아니다 — 둔다.
+  const out = s.replace(TEST_RESULT_PAREN, (m) => (/제공되지|나오지\s*않|아직/.test(m) ? m : " ")).replace(/\s{2,}/g, " ").trim();
+  if (out === s.replace(/\s{2,}/g, " ").trim()) return s;
+  return out || "네, 알겠습니다.";
+}
+
 /** 진찰 답을 서술자 괄호로 다시 받기 위한 짧은 안내. */
 export function withPeNarratorNote(messages) {
   const out = messages.slice();
