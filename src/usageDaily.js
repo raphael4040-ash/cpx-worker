@@ -21,7 +21,7 @@ export const utcDayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 /** 면담 기록 목록 → 그날 요약. 계정별·주제별 합계와 면담 1건씩의 짧은 목록(list)을 함께 담는다 — 원본은 3일 뒤 지워진다. */
 export function summarize(day, sessions) {
   const n = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
-  const s = { day, sessions: 0, modelTurns: 0, localTurns: 0, neurons: 0, tokensIn: 0, tokensOut: 0, gemini: 0, openrouter: 0, users: {}, topics: {}, list: [] };
+  const s = { day, sessions: 0, modelTurns: 0, localTurns: 0, neurons: 0, tokensIn: 0, tokensOut: 0, costUsd: 0, gemini: 0, openrouter: 0, users: {}, topics: {}, list: [] };
   for (const u of sessions || []) {
     if (!u) continue;
     s.sessions += 1;
@@ -30,26 +30,33 @@ export function summarize(day, sessions) {
     s.neurons += n(u.neurons);
     s.tokensIn += n(u.tokensIn);
     s.tokensOut += n(u.tokensOut);
+    s.costUsd += n(u.costUsd);
     if (u.backend === "gemini") s.gemini += 1;
     if (u.backend === "openrouter") s.openrouter += 1;
-    const a = (s.users[u.uid || ""] = s.users[u.uid || ""] || { sessions: 0, neurons: 0, tokensIn: 0, tokensOut: 0, gemini: 0, openrouter: 0 });
+    const a = (s.users[u.uid || ""] = s.users[u.uid || ""] || { sessions: 0, neurons: 0, tokensIn: 0, tokensOut: 0, costUsd: 0, gemini: 0, openrouter: 0 });
     a.sessions += 1;
     a.neurons += n(u.neurons);
     a.tokensIn += n(u.tokensIn);
     a.tokensOut += n(u.tokensOut);
+    a.costUsd += n(u.costUsd);
     if (u.backend === "gemini") a.gemini += 1;
     if (u.backend === "openrouter") a.openrouter += 1;
     if (u.topic) s.topics[u.topic] = (s.topics[u.topic] || 0) + 1;
     // 화면의 면담 목록에 쓰는 칸만 남긴다(단계별 내역 byPhase 는 뺀다).
-    s.list.push({ startedAt: u.startedAt || "", uid: u.uid || "", topic: u.topic || "", backend: u.backend || "workers", neurons: n(u.neurons), tokensIn: n(u.tokensIn), tokensOut: n(u.tokensOut), modelTurns: n(u.modelTurns), localTurns: n(u.localTurns) });
+    s.list.push({ startedAt: u.startedAt || "", uid: u.uid || "", topic: u.topic || "", backend: u.backend || "workers", neurons: n(u.neurons), tokensIn: n(u.tokensIn), tokensOut: n(u.tokensOut), costUsd: n(u.costUsd), modelTurns: n(u.modelTurns), localTurns: n(u.localTurns) });
   }
+  // 충전금 합계(달러)는 더하기 오차를 지운다.
+  const r6 = (v) => Math.round(v * 1e6) / 1e6;
+  s.costUsd = r6(s.costUsd);
+  for (const a of Object.values(s.users)) a.costUsd = r6(a.costUsd);
   return s;
 }
 
 /** 목록에 쓰는 짧은 줄. */
 export function compact(sum) {
   const { day, sessions, neurons, tokensIn, tokensOut, gemini, openrouter, modelTurns } = sum;
-  return { day, sessions, neurons, tokensIn, tokensOut, gemini, openrouter, modelTurns, users: Object.keys(sum.users || {}).length };
+  const costUsd = typeof sum.costUsd === "number" ? sum.costUsd : 0;
+  return { day, sessions, neurons, tokensIn, tokensOut, costUsd, gemini, openrouter, modelTurns, users: Object.keys(sum.users || {}).length };
 }
 
 /** 목록에 그날 줄을 넣거나 바꾼다(최신 날짜가 위). */

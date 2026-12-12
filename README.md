@@ -39,6 +39,7 @@ Firestore 에 직접 씁니다.
    하루 429 를 받으면 그날은 건너뜁니다(`src/geminiBackend.js`).
 3. **OpenRouter** (`OPENROUTER_MODEL`, 시크릿 `OPENROUTER_API_KEY`) — 운영자 충전금. 키가 없으면
    꺼져 있고, 402(잔액 없음)를 받으면 그날은 건너뜁니다(`src/openrouterBackend.js`).
+   응답에 실린 사용 금액(`usage.cost`, 달러)을 면담별 기록에 `costUsd` 로 쌓아 관리자 사용량 화면에 보여 줍니다.
 
 셋 다 쓸 수 없으면 `daily_budget_exhausted`(429)를 돌려주고, 학생은 본인 Gemini 키로 이어갈 수
 있습니다(`/interview/ai/handoff`). 1인당 하루 면담 수는 `AI_USER_DAILY_SESSIONS`(관리자는 무제한).

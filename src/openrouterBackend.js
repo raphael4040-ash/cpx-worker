@@ -24,7 +24,9 @@ export function openrouterModel(env) {
 export function fromOpenRouterResponse(data) {
   const text = data?.choices?.[0]?.message?.content || "";
   const u = data?.usage || {};
-  return { response: typeof text === "string" ? text : "", usage: { prompt_tokens: u.prompt_tokens, completion_tokens: u.completion_tokens } };
+  // usage.cost 는 이 호출로 충전금에서 빠진 금액(달러). OpenRouter 가 모든 응답에 넣어 준다.
+  const cost = Number(u.cost);
+  return { response: typeof text === "string" ? text : "", usage: { prompt_tokens: u.prompt_tokens, completion_tokens: u.completion_tokens, cost: Number.isFinite(cost) && cost > 0 ? cost : 0 } };
 }
 
 /** 한 번 호출. 실패하면 Error("openrouter_<status>: <요약>") 를 던진다. fetchFn 은 테스트용. */

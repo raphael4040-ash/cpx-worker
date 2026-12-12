@@ -381,10 +381,13 @@ export async function handleAiChat(request, env, cfg, cors) {
   let spent = 0;
   let tokIn = 0; // 이 요청에서 쓴 입력·출력 토큰 — 면담별 사용량(recordUsage)에 남긴다
   let tokOut = 0;
+  let costUsd = 0; // OpenRouter 충전금에서 빠진 금액(달러) — 다른 경로는 usage.cost 가 없어 0
   const count = (usage, system, msgs, text) => {
     const t = tokenCounts(usage, system, msgs, text);
     tokIn += t.tin;
     tokOut += t.tout;
+    const c = Number(usage?.cost);
+    if (Number.isFinite(c) && c > 0) costUsd += c;
     return gemini ? 0 : neuronsFor(model, usage, system, msgs, text); // Gemini 는 뉴런을 쓰지 않는다
   };
   const saveCounters = async () => {
@@ -584,7 +587,7 @@ export async function handleAiChat(request, env, cfg, cors) {
     }
   }
   // 카운터는 몇 턴 분량씩 모아서 쓴다 (kvBatch.js — KV 무료 한도 하루 쓰기 1,000회).
-  const usage = await recordUsage(kv, sessionId, session.topic, phase, spent, false, { tin: tokIn, tout: tokOut }, gemini ? provider : "workers", session.uid);
+  const usage = await recordUsage(kv, sessionId, session.topic, phase, spent, false, { tin: tokIn, tout: tokOut, cost: costUsd }, gemini ? provider : "workers", session.uid);
   // 모은 뉴런은 면담별 사용량을 쓰는 때(첫 턴·5턴마다·평가 턴)에 함께 쓴다. 평가 없이 중간에 끝난 면담의 몫이
   // 인스턴스에 남았다가 사라져, 평가 없는 점검 면담 34번이 전체 카운터에 거의 잡히지 않았다 (2026-11-22).
   if (spent && !capped) await addNeurons(kv, spent, { now });
@@ -907,12 +910,15 @@ async function recordUsage(kv, sessionId, topic, phase, neurons, local, tokens =
   u.neurons += neurons;
   u.tokensIn = (u.tokensIn || 0) + tokens.tin; // 이 기능을 넣기 전의 기록에는 없으므로 || 0
   u.tokensOut = (u.tokensOut || 0) + tokens.tout;
+  // 충전금 사용액(달러). 0 이면 칸을 만들지 않는다 (무료 경로 면담 기록은 그대로).
+  if (tokens.cost > 0) u.costUsd = roundUsd((u.costUsd || 0) + tokens.cost);
   if (local) u.localTurns += 1;
   else u.modelTurns += 1;
   const p = (u.byPhase[phase] = u.byPhase[phase] || { neurons: 0, model: 0, local: 0 });
   p.neurons += neurons;
   p.tokensIn = (p.tokensIn || 0) + tokens.tin;
   p.tokensOut = (p.tokensOut || 0) + tokens.tout;
+  if (tokens.cost > 0) p.costUsd = roundUsd((p.costUsd || 0) + tokens.cost);
   p[local ? "local" : "model"] += 1;
   u.updatedAt = new Date().toISOString();
   rememberUsage(key, u);
@@ -925,6 +931,11 @@ async function recordUsage(kv, sessionId, topic, phase, neurons, local, tokens =
     }
   }
   return { neurons: u.neurons, modelTurns: u.modelTurns, localTurns: u.localTurns, tokensIn: u.tokensIn, tokensOut: u.tokensOut };
+}
+
+/** 달러 금액을 소수 6자리(백만분의 1달러)까지만 남긴다 — 더하기 오차가 화면에 번지지 않게. */
+function roundUsd(v) {
+  return Math.round(v * 1e6) / 1e6;
 }
 
 /** GET 대신 POST /interview/ai/status — 오늘 남은 양 (설정 화면 안내용, 인증 불필요). */
