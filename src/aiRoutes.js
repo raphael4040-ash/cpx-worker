@@ -402,7 +402,7 @@ export async function handleAiChat(request, env, cfg, cors) {
     const talk = phase === "eval" ? sanitizeForEval(messages) : messages;
     // 진찰 턴에 여러 진찰을 묶어 말했으면 마디 목록과 이미 맞춘 소견을 붙여 일부만 답하지 않게 한다 (peMatch.js peTurnNote).
     const peNote = phase === "pe" && session.pe ? peTurnNote(messages[messages.length - 1].text, session.pe) : "";
-    const note = phase === "eval" ? evalNote(messages, session.misconduct) : [rudeNote(messages), peNote, phase === "history" ? historyBundleNote(messages[messages.length - 1].text) : "", orientationNote(messages[messages.length - 1].text, now)].filter(Boolean).join("\n");
+    const note = phase === "eval" ? evalNote(messages, session.misconduct) : [rudeNote(messages), peNote, phase === "history" ? historyBundleNote(messages[messages.length - 1].text) : "", orientationNote(messages[messages.length - 1].text, now, session.pe?.findings)].filter(Boolean).join("\n");
     const turn = withNote(withTurnReminder(talk, systemPrompt), note);
     let result = await run(turn);
     reply = extractReply(result);
