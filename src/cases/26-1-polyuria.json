@@ -12,7 +12,7 @@
     {
       "id": "pu-hyperglycemia",
       "dx": "조절되지 않는 제2형 당뇨병에 의한 삼투성 이뇨",
-      "constraints": { "ageRange": [45, 70], "sex": "any", "requiredRisk": ["당뇨병"], "requiredRiskMin": 1, "forbidden": [] },
+      "constraints": { "ageRange": [45, 70], "sex": "any", "requiredRisk": ["당뇨병"], "requiredRiskMin": 1, "forbidden": [], "alcohol": "notHeavy" },
       "occupationBias": ["selfemp", "market", "driver", "farmer", "construct", "retired"],
       "ice": {
         "ideas": ["날이 갈수록 몸이 축나는 것 같아요", "요즘 단 걸 많이 먹어서 그런가 싶어요"],
@@ -95,7 +95,7 @@
     {
       "id": "pu-central-di",
       "dx": "중추성 요붕증",
-      "constraints": { "ageRange": [22, 48], "sex": "any", "requiredRisk": [], "requiredRiskMin": 0, "forbidden": ["당뇨병"] },
+      "constraints": { "ageRange": [22, 48], "sex": "any", "requiredRisk": [], "requiredRiskMin": 0, "forbidden": ["당뇨병"], "alcohol": "notHeavy" },
       "occupationBias": ["office", "student", "delivery", "construct", "soldier", "nurse"],
       "ice": {
         "ideas": ["몸에 열이 많아서 물이 당기는 것 같아요", "콩팥에 탈이 난 것 같아요"],
@@ -171,7 +171,7 @@
     {
       "id": "pu-primary-polydipsia",
       "dx": "원발다음증 (심인성 다음)",
-      "constraints": { "ageRange": [28, 58], "sex": "any", "requiredRisk": [], "requiredRiskMin": 0, "forbidden": ["당뇨병"] },
+      "constraints": { "ageRange": [28, 58], "sex": "any", "requiredRisk": [], "requiredRiskMin": 0, "forbidden": ["당뇨병"], "alcohol": "notHeavy" },
       "occupationBias": ["office", "housewife", "teacher", "jobless", "parttime", "care"],
       "ice": {
         "ideas": ["몸에 수분이 부족해서 그런 것 같아요", "물을 많이 마시는 게 몸에 좋다고 해서 그런가 싶어요"],
@@ -246,7 +246,7 @@
     {
       "id": "pu-lithium-ndi",
       "dx": "리튬에 의한 신성 요붕증",
-      "constraints": { "ageRange": [30, 58], "sex": "any", "requiredRisk": [], "requiredRiskMin": 0, "forbidden": ["당뇨병"] },
+      "constraints": { "ageRange": [30, 58], "sex": "any", "requiredRisk": [], "requiredRiskMin": 0, "forbidden": ["당뇨병"], "alcohol": "notHeavy" },
       "occupationBias": ["office", "jobless", "parttime", "selfemp", "housewife", "market"],
       "ice": {
         "ideas": ["나이 들어서 콩팥이 약해진 것 같아요", "몸에 열이 많아서 그런가 싶어요"],
@@ -322,7 +322,7 @@
     {
       "id": "pu-diuretic",
       "dx": "이뇨제(루프 이뇨제) 복용에 의한 다뇨",
-      "constraints": { "ageRange": [55, 78], "sex": "any", "requiredRisk": ["고혈압"], "requiredRiskMin": 1, "forbidden": ["당뇨병"] },
+      "constraints": { "ageRange": [55, 78], "sex": "any", "requiredRisk": ["고혈압"], "requiredRiskMin": 1, "forbidden": ["당뇨병"], "alcohol": "notHeavy" },
       "occupationBias": ["retired", "housewife", "farmer", "market", "selfemp", "driver"],
       "ice": {
         "ideas": ["나이 들어서 방광이 약해진 것 같아요", "물을 잘못 마셔서 그런가 싶어요"],
