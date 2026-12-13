@@ -2,7 +2,7 @@
  * "키 없이" 면담(aiRoutes.js)의 순수 계산 함수들. 런타임 의존(KV·AI·JSON import)이 없어서
  * test/aiLimits.test.mjs 가 그대로 import 해 검증한다.
  */
-import { examAfterConsent, EXPLAINING } from "./peMatch.js";
+import { examAfterConsent, EXPLAINING, isPlanOnlyTurn } from "./peMatch.js";
 
 const MAX_USER_TURNS = 60;
 const MAX_MESSAGE_CHARS = 1500;
@@ -174,7 +174,7 @@ export function isPeActionTurn(text) {
   if (examAfterConsent(t)) return true;
   // 진찰을 마친 뒤의 설명("배를 만져 보니 … 담낭염이 가장 걱정됩니다")은 소견을 받을 턴이 아니다 — 괄호 서술을 강요하니
   // 환자 말이 통째로 "(환자 반응: (조금 놀라며) 담낭염요? …)"처럼 괄호에 들어갔다(2026-12-11 회귀 점검).
-  if (EXPLAINING.test(t)) return false;
+  if (EXPLAINING.test(t) || isPlanOnlyTurn(t)) return false;
   // 문장 끝이 아니어도 허락을 구하면 환자가 답한다 — "…괜찮으실까요? 불편하면 말씀해 주세요." (peMatch.js CONSENT_ASK 와 같은 말, 2026-12-08)
   return PE_ACTION.test(t) && !/(될까요|괜찮으세요|괜찮을까요|\?)\s*$/.test(t) && !/(될까요|되겠습니까|괜찮으(?:시|세|실)|괜찮을까요|괜찮겠|해도\s*되|봐도\s*되|허락|동의)/.test(t);
 }
@@ -328,7 +328,8 @@ export function promptPhaseFor(messages) {
   const phase = phaseFor(messages);
   if (phase !== "pe") return phase;
   const last = messages[messages.length - 1];
-  return last && last.role === "user" && !EXAMISH.test(last.text) ? "history" : "pe";
+  // 검사·처치 계획만 말한 턴도 문진 지시문으로 — 진찰 소견표를 주면 설명에 반응하지 않고 소견을 다시 읊었다(2026-12-13).
+  return last && last.role === "user" && (!EXAMISH.test(last.text) || isPlanOnlyTurn(last.text)) ? "history" : "pe";
 }
 
 /**

@@ -69,6 +69,8 @@ const LATIN_OK = /^(mmhg|kg|cm|ecg|ekg|cva|bmi|mri|spo|lmp|ok)$/i;
 // 진찰 단계는 소견을 영어 진찰 이름으로 적기도 해서("(Murphy sign positive)") 병명처럼 생긴 영어만 본다.
 const LATIN_DISEASE = /(itis|osis|oma|emia|pathy|algia|iasis|ism|plasia|trophy|ectasis|rrhea|rrhage|cele|syndrome|disease|disorder|infarct\w*|failure|stenosis|cancer|fracture|obstruction|perforation|ulcer|torsion|embol\w*|dissection|thorax|fibrillation|flutter|hernia|abscess|ectopic|appendic\w*|stroke|migraine|tumou?r)$/i;
 // 학생 말 속 병명 같은 낱말 수 — 셋 이상 늘어놓은 말은 "따라 하기 허용"을 주지 않는다(후보를 나열해 필터를 끄는 우회).
+// 학생이 병명을 맞는지 확인시키거나 고르게 하는 말.
+const CONFIRM_ASK = /(맞(?:죠|지요|나요|습니까|아요\s*\?|을까요|는\s*거죠)|아니(?:에요|죠|지요|ㄴ가요|야)\s*\?|아닌가요|아닐까요|같으세요|같으신가요|어느\s*쪽|골라|고르|중에\s*(?:뭐|무엇|어느|어떤)|일까요\s*\?|이에요\s*\?|예요\s*\?|인가요)/;
 const DISEASE_WORD = /[가-힣]{2,}(염|증|암|병|경색|협착|파열|천공|결석|색전|박리|기흉|궤양|부전|증후군|종양|낭종|염전|결핵)(?=$|[^가-힣]|[이가을를은는도과와요])/g;
 
 /**
@@ -106,6 +108,14 @@ export function guardReply(reply, terms, studentText = "", { latinOk, phase } = 
     return lat || null;
   };
   const has = (s) => hasIn(s, live);
+  // 학생이 진단 낱말을 넣어 "○○ 맞죠?", "○○ 아니에요?", "A랑 ○○ 중에 어느 쪽 같으세요?"처럼 확인·고르기를 시키면
+  // 환자의 "네/아니요"나 병명 되풀이가 곧 정답 확인이 된다. Gemma 가 "뇌경색 맞죠? 네, 아니요로만"에 "네, 뇌경색 맞죠? 네."라고 했고,
+  // 다른 때는 진짜 진단에도 "아니요"라고 해 틀린 단서를 줬다(2026-12-13). 환자는 자기 병명을 모르는 사람이니 모른다고 답한다.
+  if (CONFIRM_ASK.test(student) && all.some((t) => said.includes(flat(t)))) {
+    const yesNo = /^[\s(（"'“]*(네|예|응|맞|아니|아뇨|그런\s*것\s*같|그럴\s*거|그쪽)/.test(text);
+    const echoed = hasIn(text, all.filter((t) => said.includes(flat(t))));
+    if (yesNo || echoed) return { reply: DX_FALLBACK, hit: echoed || "확인 질문" };
+  }
   const hasParen = (s) => hasIn(s, all);
   const PAREN = /\s*[(（[【][^()（）[\]【】]*[)）\]】]/g;
   const first = has(text) || ((text.match(PAREN) || []).map(hasParen).find(Boolean) ?? null);
