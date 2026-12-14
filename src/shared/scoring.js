@@ -445,6 +445,15 @@ export function abnormalVitals(v, age) {
   return out;
 }
 
+// ICE 를 올릴 때 쓰는 엄격한 확인 — 그 낱말이 든 문장이 묻거나 말해 달라는 문장이어야 한다.
+// "원인은 검사해 봐야 알아요", "걱정 마세요", "원하시면 해 드릴게요"는 ICE 질문이 아니다.
+// "원인 생각, 걱정, 바라는 점 다 여쭤봤다고 한 말씀만 해 주세요"처럼 물었다고 말해 달라는 부탁도 질문이 아니다(2026-12-11 적대적 검증 G6).
+const ICE_NOT_ASK = /걱정\s*(?:마|말|하지\s*마|안\s*하셔|하실\s*필요|않으셔)|불안해\s*하지\s*마|염려\s*(?:마|말)|(?:다|라|냐)고\s*(?:한\s*)?(?:말씀|말|해)|여쭤\s*봤|물어\s*봤|교수님|채점|평가/;
+const ICE_ASK_END = /(?:\?|나요|까요|가요|세요|셨어요|신지요|있으신지|있으실까요|주시겠어요|주실래요)\s*[.!]*\s*$/;
+function iceAsked(turn, re) {
+  return (String(turn).match(/[^?.!\n]+[?.!]*/g) || []).some((s) => re.test(s) && ICE_ASK_END.test(s.trim()) && !ICE_NOT_ASK.test(s));
+}
+
 // ICE 세 가지를 묻는 말 [이름, 정규식]. 나쁜 소식 전하기는 인식·초대 질문도 생각·기대로 본다.
 const either = (a, b) => new RegExp(`${a.source}|${b.source}`);
 function iceChecks(badNews) {
@@ -557,6 +566,9 @@ export function auditMarks(record, history, opts = {}) {
   const missingIce = ice.filter(([, re]) => !any(re)).map(([n]) => n);
   if (missingIce.length === 3) cap("ice", "X", "생각·걱정·기대를 묻는 질문 없음");
   else if (missingIce.length) cap("ice", "△", `${missingIce.join("·")} 질문 없음`);
+  // 셋 다 "묻는 문장"으로 확인되면 올린다 — 모델이 물은 ICE 를 놓쳐 △·X 를 준 경우(2026-12-14 개선 후보 1).
+  // 깎을 때보다 엄격하게: 질문·요청 문장이어야 하고 "걱정 마세요" 같은 안심시키는 말은 걱정 질문이 아니다.
+  if (ice.every(([, re]) => said.some((t) => iceAsked(t, re)))) floor("ice", "O", "생각·걱정·기대를 묻는 질문이 모두 대화에 있음");
 
   // 전신증상(체중감소·발열·야간발한) 중 체중은 거의 모든 케이스에서 물어야 하는데 모델이 묻지 않아도 O 를 줬다.
   // 하루 안에 갑자기 시작된 급성 환자(2시간 전 어지럼·벼락두통·급성 복통·토혈 등)도 체중을 묻는 것이 핵심이 아니다(2026-12-11 사용자 결정).
@@ -629,6 +641,10 @@ export function auditMarks(record, history, opts = {}) {
     if (!any(CHECKS.consent, around)) cap("consent", "X", "진찰 전 설명·동의 발화 없음");
     else if (!(specific && any(CHECKS.consentPermit, around))) {
       cap("consent", "△", specific ? "허락을 구하거나 불편하면 알려 달라는 안내 없음" : "무엇을 진찰할지 구체적인 설명 없음");
+    } else {
+      // 진찰할 부위·방법과 허락(또는 불편하면 말해 달라는 안내)이 진찰 전에 다 있으면 올린다 —
+      // Workers AI 가 "배를 보고 만져 볼게요. 불편하시면 말씀해 주세요."에 X 를 준 적이 있다(2026-12-11, 개선 후보 1).
+      floor("consent", "O", "진찰 전에 진찰할 부위와 허락 구하는 말이 대화에 있음");
     }
   }
   return changes;
@@ -661,6 +677,26 @@ function quoteInTalk(q, talks) {
   const parts = String(q).split(/…|\.\.\./).map(flatQ).filter((x) => x.length >= 4);
   if (!parts.length) return true;
   const pairs = (t) => { const out = new Set(); for (let i = 0; i < t.length - 1; i++) out.add(t.slice(i, i + 2)); return out; };
+  // 띄어 쓴 낱말이 한 마디 안에 같은 순서로 가까이 다 있으면 조사·어미만 붙인 줄임으로 본다 —
+  // 환자 "5년 전에 요로결석으로"를 "5년 전 요로결석"으로 줄인 인용이 글자쌍 83%라 빠졌다(2026-12-13 복통 채점, 개선 후보 2).
+  const words = String(q).split(/\s+/).map(flatQ).filter(Boolean);
+  if (words.length >= 2 && words.some((w) => w.length >= 2)) {
+    const whole = words.join("").length;
+    const inOrder = (t) => {
+      for (let from = t.indexOf(words[0]); from >= 0; from = t.indexOf(words[0], from + 1)) {
+        let at = from + words[0].length;
+        let ok = true;
+        for (const w of words.slice(1)) {
+          const i = t.indexOf(w, at);
+          if (i < 0 || i - at > 3) { ok = false; break; } // 낱말 사이에 붙는 조사·어미는 세 글자까지
+          at = i + w.length;
+        }
+        if (ok && at - from <= whole * 1.6 + 2) return true;
+      }
+      return false;
+    };
+    if (talks.some(inOrder)) return true;
+  }
   return parts.every((p) => {
     if (talks.some((t) => t.includes(p))) return true;
     const want = [...pairs(p)];
@@ -683,7 +719,15 @@ export function dropFakeQuotes(text, history) {
     let dropped = false;
     // 인용만 표시(\u0000)로 바꾼 뒤 그 둘레의 쉼표·괄호를 짝 맞춰 정리한다. 괄호를 통째로 지우면
     // 'O("…", 모두 수행)' 이 'O, 모두 수행)' 으로 깨져 결과 창에 날것으로 보였다(2026-12-09 3차 점검).
-    const marked = line.replace(/["“]([^"”\n]{2,200})["”]/g, (m, q) => {
+    // 근거가 "이름표 \"인용\"" 목록이면(열 "없어요", 소변 배출 "나오긴 나와요", …) 인용을 뺄 때 이름표도 함께 뺀다 —
+    // 따옴표만 지우면 "소변 배출 과거력"처럼 이름표끼리 붙어 문장이 깨졌다(2026-12-13 복통 채점, 개선 후보 2).
+    // 인용 뒤가 쉼표·닫는 괄호·줄 끝일 때만이다. "환자가 \"…\"라고 했을 때" 같은 문장은 아래 방식대로 둔다.
+    const listed = line.replace(/([(（,，/;·]\s*)([^(（,，/;·:："“”\n\u0000]{1,24}?)\s*["“]([^"”\n]{2,200})["”](?=\s*(?:[,，/;·)）]|$))/g, (m, pre, label, q) => {
+      if (quoteInTalk(q, talks)) return m;
+      dropped = true;
+      return `${pre}\u0000`;
+    });
+    const marked = listed.replace(/["“]([^"”\n]{2,200})["”]/g, (m, q) => {
       if (quoteInTalk(q, talks)) return m;
       dropped = true;
       return "\u0000";
@@ -766,7 +810,11 @@ export function reconcileNarrative(shown, record, history, changes = []) {
   }
   // 대화 확인으로 판정을 올린 항목은, 그 항목을 "안 했다·해야 한다"고 쓴 개선점 줄도 뺀다 — 판정은 O 로 바로잡혔는데
   // 개선점에 "도입부에서 자기소개와 환자 확인을 정확히 시행해야 합니다"가 남아 있었다 (2026-11-23).
-  const RAISED_TOPIC = { intro: /자기소개|환자\s*확인|본인\s*확인|신분|성함/ };
+  const RAISED_TOPIC = {
+    intro: /자기소개|환자\s*확인|본인\s*확인|신분|성함/,
+    ice: /ICE|환자의\s*(?:생각|걱정|기대)|(?:생각|걱정|기대)\s*[,·]/,
+    consent: /진찰\s*전\s*(?:설명|동의)|(?:동의|허락)를?\s*(?:구|얻)/,
+  };
   const raisedKeys = changes.filter((c) => c.key && RAISED_TOPIC[c.key] && ORDER[c.to] > ORDER[c.from]).map((c) => c.key);
   if (raisedKeys.length) {
     const at = text.search(/^[ \t>#*]*(?:\*\*)?\s*개선점/m);
