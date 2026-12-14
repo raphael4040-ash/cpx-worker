@@ -617,7 +617,7 @@
           96
         ]
       },
-      "pairedVariations": [["compartment", "neurovascular", "progress"], ["deformity", "splint"], 
+      "pairedVariations": [["compartment", "neurovascular", "progress", "deformity", "splint"], 
         ["mechanism", "mechanismDetail"]
       ],
       "disclosure": {
