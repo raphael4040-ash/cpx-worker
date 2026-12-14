@@ -18,7 +18,7 @@
   "scenarios": [
     {
       "id": "mem-alzheimer",
-      "dx": "알츠하이머병 치매 (경도)",
+      "dx": "알츠하이머병 치매 (경도~중등도)",
       "constraints": {
         "ageRange": [
           71,
