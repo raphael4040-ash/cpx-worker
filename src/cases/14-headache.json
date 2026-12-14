@@ -195,7 +195,7 @@
       "constraints": {
         "ageRange": [
           22,
-          58
+          49
         ],
         "sex": "any",
         "requiredRisk": [],
@@ -308,9 +308,9 @@
       },
       "variations": {
         "onsetMonths": [
-          2,
-          3,
-          6
+          4,
+          6,
+          9
         ],
         "severity": [
           3,
