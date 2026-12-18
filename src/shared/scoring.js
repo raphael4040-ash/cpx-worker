@@ -671,6 +671,8 @@ export function reconcileTotal(shown, scored) {
   return String(shown || "").replace(re, (_m, lead) => `${lead}총점: ${scored.total}점 (${scored.grade})`);
 }
 
+const QUOTE_TAIL = /(?:이랑|하고|하며|하여|해서|에서|으로|와|과|랑|은|는|이|가|을|를|도|에|의|로|며|고|서)$/;
+const quoteCore = (w) => { const c = w.replace(QUOTE_TAIL, ""); return c.length >= 2 ? c : w; };
 // 따옴표 인용이 대화에 실제로 있는가 — 띄어쓰기·문장부호를 빼고 비교하고, 조사 한두 글자 차이는 글자쌍 겹침(85%)으로 봐준다.
 const flatQ = (t) => String(t || "").replace(/[\s.,!?…~"'“”‘’()（）[\]·:：;\-]/g, "").toLowerCase();
 function quoteInTalk(q, talks) {
@@ -679,7 +681,9 @@ function quoteInTalk(q, talks) {
   const pairs = (t) => { const out = new Set(); for (let i = 0; i < t.length - 1; i++) out.add(t.slice(i, i + 2)); return out; };
   // 띄어 쓴 낱말이 한 마디 안에 같은 순서로 가까이 다 있으면 조사·어미만 붙인 줄임으로 본다 —
   // 환자 "5년 전에 요로결석으로"를 "5년 전 요로결석"으로 줄인 인용이 글자쌍 83%라 빠졌다(2026-12-13 복통 채점, 개선 후보 2).
-  const words = String(q).split(/\s+/).map(flatQ).filter(Boolean);
+  // 낱말 끝 조사·연결 어미는 떼고 본다 — 환자 "어깨랑 엉덩이 근육은 뻣뻣해요"를 "어깨와 엉덩이 근육은 뻣뻣해요"로,
+  // "명치가 묵직하고 답답해요"를 "…답답하며"로 옮긴 인용이 낱말째로는 안 맞아 지어낸 말로 빠졌다(2026-12-18 회귀 점검). 두 글자 이상 남을 때만.
+  const words = String(q).split(/\s+/).map(flatQ).filter(Boolean).map(quoteCore);
   if (words.length >= 2 && words.some((w) => w.length >= 2)) {
     const whole = words.join("").length;
     const inOrder = (t) => {
@@ -723,7 +727,8 @@ export function dropFakeQuotes(text, history) {
     // 따옴표만 지우면 "소변 배출 과거력"처럼 이름표끼리 붙어 문장이 깨졌다(2026-12-13 복통 채점, 개선 후보 2).
     // 인용 뒤가 쉼표·닫는 괄호·줄 끝일 때만이다. "환자가 \"…\"라고 했을 때" 같은 문장은 아래 방식대로 둔다.
     const listed = line.replace(/([(（,，/;·]\s*)([^(（,，/;·:："“”\n\u0000]{1,24}?)\s*["“]([^"”\n]{2,200})["”](?=\s*(?:[,，/;·)）]|$))/g, (m, pre, label, q) => {
-      if (quoteInTalk(q, talks)) return m;
+      // 이름표 없이 띄어 쓴 인용(', "…"')은 아래 맨 인용으로 다룬다 — 빈칸을 이름표로 읽어 지우면 남은 인용끼리 '"…","…"'로 붙었다(2026-12-18).
+      if (!label.trim() || quoteInTalk(q, talks)) return m;
       dropped = true;
       return `${pre}\u0000`;
     });
@@ -754,6 +759,16 @@ const CLAIM = /([^.!?。,，]{2,40}?)\s*(?:을|를)\s*(?:잘\s*|적절히\s*|충
 const CLAIM_STOP = new Set(
   "환자 증상 필요 경우 위해 적절 부분 내용 방법 생활 교육 설명 안내 상세 자세 치료 계획 검사 결과 진단 안전 수칙 주의 사항 위험 신호 경고 기준 대처 재방문 방문 응급 상황 질환 원인 가능성 필요성 중요성 앞으로 향후 다음 단계 정보 상태 발생 대처법 악화 호전 재발 시점 이유 중요 관리 조치 교정 습관 위험성 증상이".split(" ")
 );
+// 칭찬 낱말을 학생이 다른 말로 했을 때 — "담배는 꼭 끊으셔야"를 코칭이 "금연의 중요성을 강조"로 쓰자 학생 말에 '금연'이 없다고
+// 처치·설명 칸이 통째로 빠졌다(2026-12-18 회귀 점검, 기흉).
+const CLAIM_ALIAS = {
+  금연: /담배|흡연/,
+  절주: /술|음주/,
+  금주: /술|음주/,
+  수분: /물\s*(?:을|도|은|많이|자주)|수액/,
+  식이: /음식|식사|식단|드시|먹/,
+  감량: /살|몸무게|체중/,
+};
 const claimWords = (phrase) =>
   phrase
     .replace(/[(（][^)）]*[)）]/g, " ")
@@ -779,7 +794,7 @@ export function dropFakeClaims(text, history) {
     .map((h) => String(h.text || "").replace(/\s+/g, " "))
     .join(" ");
   const saidFlat = said.replace(/\s+/g, "");
-  const hit = (w) => said.includes(w) || saidFlat.includes(w);
+  const hit = (w) => said.includes(w) || saidFlat.includes(w) || (CLAIM_ALIAS[w] ? CLAIM_ALIAS[w].test(said) : false);
   const lines = String(text || "").split("\n");
   let inPraise = false;
   return lines
