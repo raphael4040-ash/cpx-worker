@@ -57,3 +57,8 @@ test("기흉 카드: 키·몸무게를 물으면 숫자로 답할 수 있다", (
   assert.match(s.pmh, /^특이 병력 없음/); // 인물 지병을 빼는 규칙(카드 '특이 병력 없음')은 그대로
   assert.match(s.pmh, /키 \d{3}cm, 몸무게 \d{2}kg/);
 });
+
+test("갈색세포종에 베타차단제를 먼저 쓰는 계획은 미흡(치명) 기준이다 — 2026-12-18 사용자 결정", async () => {
+  const { TOPIC_CHECKLISTS } = await import("../src/cases/checklists.js");
+  assert.match(TOPIC_CHECKLISTS["05-hypertension"], /## 미흡[\s\S]*갈색세포종 시나리오\(htn-pheo\)에서 알파차단제 없이 베타차단제를 먼저/);
+});
