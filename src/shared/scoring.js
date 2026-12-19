@@ -776,8 +776,13 @@ const claimWords = (phrase) =>
     .split(/[\s·/]+|(?<=[가-힣])(?:와|과|및)(?=\s)/)
     .map((w) => w.replace(/(?:으로|에서|에게|하고|이나|라도|까지|부터|와|과|을|를|이|가|은|는|의|도|에|로|만|등)$/, ""))
     .filter((w) => w.length >= 2 && !CLAIM_STOP.has(w));
+// 주장 동사 바로 뒤 — 의무·부정·바람이면 "했다"는 말이 아니다.
+const NOT_DONE = /^\s*(?:야|어야|여야|지\s*(?:않|못|말)|는\s*것이|면\s*좋|도록|기를|기\s*바)/;
 function claimIsFake(sentence, said) {
   for (const m of sentence.matchAll(CLAIM)) {
+    // "설명했어야 했다"·"안내해야 한다"·"설명하지 않았다"는 했다는 주장이 아니라 빠졌다는 지적이다 — 세지 않는다.
+    // 세면 처치·설명 칸이 통째로 빠졌다(2026-12-19 실면담, 어지럼 "입원 필요성을 설명했어야 했다").
+    if (NOT_DONE.test(sentence.slice(m.index + m[0].length))) continue;
     // "감기 후 기관지염의 자연 경과를 설명하고, 대증 치료와 …" — 목적어는 쉼표·접속 뒤의 마지막 덩어리.
     const phrase = m[1].split(/하고|하며|하여|했고|하였고/).pop();
     const words = claimWords(phrase);
