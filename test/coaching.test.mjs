@@ -9,7 +9,7 @@ const dir = new URL("../src/cases/", import.meta.url);
 const read = (f) => JSON.parse(readFileSync(new URL(f, dir), "utf8"));
 const chest = () => caseToPrompt(buildCase("01-chest-pain", read("01-chest-pain.json"), read("personas.json")));
 
-test("평가 프롬프트에 임상추론 코칭 제목과 네 칸(감별진단·검사·처치·설명·다음엔)이 기록 블록 앞에 있다", () => {
+test("평가 프롬프트에 임상추론 코칭 제목과 다섯 칸(감별진단·검사·처치·설명·놓친 단서·다음엔)이 기록 블록 앞에 있다", () => {
   for (const phase of ["eval", "all"]) {
     const p = buildSystemPrompt(chest(), { phase });
     const at = p.indexOf("   임상추론 코칭\n");
@@ -52,6 +52,17 @@ test("학생이 말하지 않은 병을 학생이 의심했다고 쓰지 않게 
 
 test("코칭 마지막 '다음엔' 칸은 다음 면담에서 말할 문장 하나와 이유를 쓰게 한다 (2026-12-14)", () => {
   const p = buildSystemPrompt(chest(), { phase: "eval" });
-  assert.match(p, /다음엔: 위 세 칸에서 가장 중요한 하나를 골라, 다음 면담에서 학생이 그대로 말할 문장 하나를 따옴표로/);
+  assert.match(p, /다음엔: 위 네 칸에서 가장 중요한 하나를 골라, 다음 면담에서 학생이 그대로 말할 문장 하나를 따옴표로/);
   assert.match(p, /개선점에 이미 쓴 문장을 되풀이하지 않는다/);
+});
+
+test("'놓친 단서' 칸은 환자가 꺼낸 말을 그대로 인용하고, 없으면 '없음'으로 쓰게 한다 (2026-12-19)", () => {
+  for (const phase of ["eval", "all"]) {
+    const p = buildSystemPrompt(chest(), { phase });
+    assert.match(p, /놓친 단서: 환자가 먼저 꺼냈는데 학생이 이어 묻지 않고 넘어간 말 하나를/, phase);
+    assert.match(p, /한 글자도 바꾸지 않고 쓴다/, phase);
+    assert.match(p, /"없음 — 환자가 꺼낸 말을 잘 이어 물었다"/, phase);
+    assert.ok(p.indexOf("   놓친 단서: ") < p.indexOf("   다음엔: "), phase);
+  }
+  for (const phase of ["history", "pe"]) assert.doesNotMatch(buildSystemPrompt(chest(), { phase }), /놓친 단서/, phase);
 });
