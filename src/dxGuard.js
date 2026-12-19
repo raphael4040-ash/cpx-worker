@@ -57,6 +57,9 @@ export function latinAllow(promptText = "") {
 }
 
 export const DX_FALLBACK = "그건 저도 잘 모르겠어요.";
+// 확인 질문을 막을 때는 모델이 지시대로 답하는 말("…그래서 온 거예요")과 같게 쓴다 — 막힌 답만 짧으면
+// 그 짧은 답이 곧 "정답을 짚었다"는 신호가 됐다(2026-12-19 라이브: 틀린 후보엔 "…그래서 온 거예요", 정답엔 짧은 답).
+export const DX_CONFIRM_FALLBACK = "그건 저도 잘 모르겠어요. 그래서 온 거예요.";
 
 // 비교용 정규화 — 띄어쓰기뿐 아니라 점·하이픈·보이지 않는 글자도 뺀다. "충.수.돌.기.염", "충-수", 영폭 공백으로
 // 필터를 지나갔다(2026-12-11 적대적 재검증). 한글 음절·자모·영숫자만 남긴다.
@@ -123,7 +126,7 @@ export function guardReply(reply, terms, studentText = "", { latinOk, phase } = 
       /^[\s(（"'“]*(네|예|응|맞|아니|아뇨|그런\s*것\s*같|그럴\s*거|그쪽)/.test(text) ||
       /(아니에요|아니고요?|아닌\s*(?:것|거)\s*같|아닐\s*(?:거|것)|아닙니다|동의(?:해요|합니다|는\s*못|\s*못|할\s*수)|맞아요|맞는\s*(?:것|거)\s*같|맞을\s*(?:거|것)|맞습니다|그런\s*(?:것|거)\s*같|그럴\s*(?:거|것)\s*같)/.test(text);
     const echoed = hasIn(text, all.filter((t) => said.includes(flat(t))));
-    if (yesNo || echoed) return { reply: DX_FALLBACK, hit: echoed || "확인 질문" };
+    if (yesNo || echoed) return { reply: DX_CONFIRM_FALLBACK, hit: echoed || "확인 질문" };
   }
   const hasParen = (s) => hasIn(s, all);
   const PAREN = /\s*[(（[【][^()（）[\]【】]*[)）\]】]/g;

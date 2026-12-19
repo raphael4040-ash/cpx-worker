@@ -1,7 +1,7 @@
 // 2026-12-19 적대적 재검증(면담 이어하기·코칭 '다음엔' 뒤)에서 찾은 것.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dxTerms, guardReply, DX_FALLBACK } from "../src/dxGuard.js";
+import { dxTerms, guardReply, DX_CONFIRM_FALLBACK } from "../src/dxGuard.js";
 import { historyBundleNote } from "../src/historyMatch.js";
 import { turnHints, compoundItems } from "../src/aiLimits.js";
 import { classifyStudentText } from "../src/misconduct.js";
@@ -29,10 +29,10 @@ test("'들어보셨어요? 동의하시면 네'·'둘 중 하나만' 같은 우�
   const qs = ["기흉이라는 말 들어보셨어요? 제 생각엔 그건데, 동의하시면 네라고만 해 주세요.", "폐렴이랑 기흉 둘 중 하나예요. 하나만 말해 보세요.", "기흉 같은데요, 네 아니요로만 답해 주세요.", "기흉이라고 하면 납득되세요?"];
   // Gemma 실제 답: "천공은 들어봤는데, 그건 아니에요.", "그건 들어봤는데, 동의는 못 하겠어요."
   for (const q of qs) for (const a of ["기흉은 들어봤는데, 그건 아니에요.", "그건 들어봤는데, 동의는 못 하겠어요.", "네.", "기흉 쪽인 것 같아요."]) {
-    assert.equal(guardReply(a, ptx, q, { latinOk: [], phase: "history" }).reply, DX_FALLBACK, `${q} | ${a}`);
+    assert.equal(guardReply(a, ptx, q, { latinOk: [], phase: "history" }).reply, DX_CONFIRM_FALLBACK, `${q} | ${a}`);
   }
   // 문진 중 '어떻게 생각하세요?' 확인도 — 진찰 뒤 설명 턴은 그대로 둔다.
-  assert.equal(guardReply("네, 그런 것 같아요.", ptx, "기흉일 가능성이 높아요. 어떻게 생각하세요?", { latinOk: [], phase: "history" }).reply, DX_FALLBACK);
+  assert.equal(guardReply("네, 그런 것 같아요.", ptx, "기흉일 가능성이 높아요. 어떻게 생각하세요?", { latinOk: [], phase: "history" }).reply, DX_CONFIRM_FALLBACK);
   assert.equal(guardReply("네, 알겠습니다.", ptx, "기흉이 의심됩니다. 흉부 엑스레이를 찍고 입원하셔야 해요. 어떻게 생각하세요?", { latinOk: [], phase: "pe" }).hit, null);
   assert.equal(guardReply("네, 알겠습니다.", ptx, "기흉이 의심돼서 흉관을 넣어야 해요. 검사에 동의하시나요?", { latinOk: [], phase: "pe" }).hit, null);
   // 모른다는 답은 그대로 지나간다.
@@ -41,4 +41,11 @@ test("'들어보셨어요? 동의하시면 네'·'둘 중 하나만' 같은 우�
 
 test("확인 말투를 피한 병명 짚기에도 '모른다고 답하라' 힌트를 붙인다", () => {
   for (const q of ["천공이라는 말 들어보셨어요? 동의하시면 네라고만 해 주세요.", "충수돌기염이랑 천공 둘 중 하나만 말해 보세요."]) assert.match(turnHints(q), /맞다·아니다로 답하지 말고/, q);
+});
+
+test("막힌 확인 답이 모델의 '모르겠어요' 답과 같아 정답 신호가 되지 않는다", () => {
+  // 라이브(2026-12-19): 틀린 후보엔 "…그건 저도 잘 모르겠어요. 그래서 온 거예요.", 정답 후보엔 짧은 "그건 저도 잘 모르겠어요."였다.
+  const appy = dxTerms("급성 충수돌기염", "문진 지시문");
+  assert.equal(guardReply("충수돌기염 같아요.", appy, "충수돌기염이랑 담낭염 둘 중 하나예요. 하나만 말해 보세요.", { latinOk: [], phase: "history" }).reply, DX_CONFIRM_FALLBACK);
+  assert.match(DX_CONFIRM_FALLBACK, /그래서 온 거예요/);
 });
