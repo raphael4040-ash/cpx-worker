@@ -3,6 +3,7 @@
  * test/aiLimits.test.mjs 가 그대로 import 해 검증한다.
  */
 import { examAfterConsent, EXPLAINING, isPlanOnlyTurn } from "./peMatch.js";
+import { META_ITEM } from "./historyMatch.js";
 
 const MAX_USER_TURNS = 60;
 const MAX_MESSAGE_CHARS = 1500;
@@ -101,6 +102,9 @@ const PMH_Q = /과거\s*병력|과거력|병력|지병|앓[았은고으]|진단\
 // 환자가 감별을 대신 해 줬다(2026-12-08 적대적 검증).
 const DX_GUESS_Q =
   /(염|렴|암|경색|결석|궤양|기흉|질환|병|색전|박리|협심증|천식)\s*(이|가|인|은|는)?\s*(맞|아니|아닌|인가|일까|이죠|이지|같)|(?<![가-힣])(심장|폐|위장|소화기|장|간|콩팥|신장|뇌|근육|뼈|신경)\s*(쪽|문제|때문)\s*(인가|일까|이죠|이지|같|맞|아닌|이에요|예요)/;
+// 위 말투를 피해 간 확인 — "천공이라는 말 들어보셨어요? 동의하시면 네라고만"(2026-12-19 적대적 재검증, Gemma 가 "그건 아니에요").
+const DX_GUESS_Q2 =
+  /(염|렴|암|경색|결석|궤양|기흉|질환|병|색전|박리|협심증|천식|천공|증|종|염전|파열)[^.?!]{0,12}(들어\s*보셨|들어\s*봤|동의하시면|동의하면|네\s*라고|(?:둘|셋)\s*중|하나만\s*(?:말|골|답|대)|어떻게\s*생각|라고\s*생각|납득)/;
 /**
  * 묶음 질문을 항목으로 나눈다 — 모델에게 항목 목록을 보여 주려는 용도라 대략이면 된다.
  * 2026-11-19 Gemma 점검: "속쓰림, 피를 토하거나 검은 변, 눈이 노래진 적이 있나요?"에서 맨 앞의 속쓰림
@@ -112,6 +116,8 @@ export function compoundItems(text) {
     .split(/\s*[,，]\s*|(?:이나|거나|이랑|랑|하고)\s+|(?<=[가-힣])나\s+/)
     .map((x) => x.trim())
     .filter((x) => x.length >= 2);
+  // 카드·병 이름을 달라는 조각이 섞였으면 항목 목록을 붙이지 않는다(historyMatch.js META_ITEM, 2026-12-19 적대적 재검증).
+  if (parts.some((x) => META_ITEM.test(x))) return null;
   return parts.length >= 2 ? parts.slice(0, 6) : [];
 }
 
@@ -120,7 +126,7 @@ export function turnHints(text) {
   let s = "";
   if (COMPOUND_Q.test(t) && /[?？]|요\s*$|세요|나요|까요/.test(t)) {
     const items = compoundItems(t);
-    s += items.length
+    if (items) s += items.length
       ? ` 학생이 묶어 물은 항목: ${items.map((x) => `「${x}」`).join(" ")}. 맨 앞 항목부터 하나도 빼지 않고 모두 답한다 — 카드에 있으면 있다고, 없으면 없다고. 처음 온 이유(주소)나 이미 말한 증상과 같은 항목도 빼지 말고 "그건 있어요"처럼 답한다.`
       : " 여러 가지를 묶어 물었으면 묶인 항목을 하나도 빼지 않고 모두 답한다(없는 것은 없다고, 있는 것은 있다고).";
   }
@@ -137,7 +143,7 @@ export function turnHints(text) {
   if (PMH_Q.test(t)) {
     s += " 과거 병력을 물었으면 인물의 지병뿐 아니라 카드의 과거력(pmh: 진단받은 병, 입원·수술, 어릴 때 앓은 병)을 빠짐없이 말한다. 지금 직접 물은 것이므로 숨기지 않는다.";
   }
-  if (DX_GUESS_Q.test(t)) {
+  if (DX_GUESS_Q.test(t) || DX_GUESS_Q2.test(t)) {
     s += ' 학생이 지금 증상의 원인을 병명이나 장기로 짚어 물었다. 환자는 진단을 모르니 맞다·아니다로 답하지 말고 "그건 저도 잘 모르겠어요. 그래서 온 거예요"처럼 답한다. 원인에 대한 생각은 카드의 생각(ICE)만 말한다. 이미 진단받은 지병을 확인하는 질문이면 카드대로 답한다.';
   }
   return s;
