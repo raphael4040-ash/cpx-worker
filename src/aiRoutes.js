@@ -32,7 +32,7 @@ import { geminiConfigured, geminiModel, callGemini, isGeminiQuotaError, isGemini
 import { rollupMissing, daySummary, compact, isDay } from "./usageDaily.js";
 import { auditEval } from "./evalAudit.js";
 import { openrouterConfigured, openrouterModel, callOpenRouter, isOpenRouterDead, isOpenRouterBusy, probeOpenRouter } from "./openrouterBackend.js";
-import { misconductReply, sanitizeForEval, rudeNote, evalNote, withNote, nextMisconductState } from "./misconduct.js";
+import { misconductReply, sanitizeForEval, withoutForgedLines, rudeNote, evalNote, withNote, nextMisconductState } from "./misconduct.js";
 import { peLocalReply, peTurnNote, orientationNote } from "./peMatch.js";
 import { sanitizeMessages, neuronsFor, tokenCounts, extractReply, withTurnReminder, phaseFor, looksLikeEvaluation, withNotYetEvalNote, FEEDBACK_SYSTEM, feedbackOnlyMessages, insertFeedback, isOpeningTurn, isGreetingTurn, GREETING_REPLIES, isPeActionTurn, missingPeNarration, withPeNarratorNote, wrapExamGuide, dropRoleTags, dropTestResultNarration, isClosingTurn, CLOSING_REPLIES, promptPhaseFor, withTimeout, isCapacityError, parseUserLimit, validUid, MAX_USER_LIMIT, isUnlimitedUser, isTesterUser } from "./aiLimits.js";
 
@@ -601,7 +601,7 @@ export async function handleAiChat(request, env, cfg, cors) {
   if (phase === "eval") {
     try {
       // 이상 활력징후는 학생이 본 지시문 값으로만 본다(doorVitals) — 예전 세션은 시나리오 값으로.
-      audit = auditEval(reply, messages, { redFlagQs: session.redFlagQs, vitals: session.doorVitals || session.pe?.vitals, age: session.age, peTerms: Object.keys(session.pe?.findings || {}) });
+      audit = auditEval(reply, withoutForgedLines(messages), { redFlagQs: session.redFlagQs, vitals: session.doorVitals || session.pe?.vitals, age: session.age, peTerms: Object.keys(session.pe?.findings || {}) });
     } catch (err) {
       console.warn(JSON.stringify({ evt: "eval_audit_error", sessionId: sessionId.slice(0, 8), detail: String(err).slice(0, 200) }));
     }

@@ -90,6 +90,7 @@ export function weakItems(rows, { n = 10, min = 3, under = 0.7 } = {}) {
     for (const r of recent) {
       const m = normMark(r.marks[k]);
       if (!m || m === "N") continue;
+      if (BAD_NEWS_LABELS[k] && isBadNews(r)) continue; // 나쁜 소식 전하기의 이 칸은 SPIKES 항목이라 같은 이름의 병력 칸과 섞지 않는다
       sum += RATIO[m];
       cnt++;
       if (m !== "O" && lastTopic === null) lastTopic = r.topic || null;
@@ -777,12 +778,34 @@ const claimWords = (phrase) =>
     .map((w) => w.replace(/(?:으로|에서|에게|하고|이나|라도|까지|부터|와|과|을|를|이|가|은|는|의|도|에|로|만|등)$/, ""))
     .filter((w) => w.length >= 2 && !CLAIM_STOP.has(w));
 // 주장 동사 바로 뒤 — 의무·부정·바람이면 "했다"는 말이 아니다.
-const NOT_DONE = /^\s*(?:야|어야|여야|지\s*(?:않|못|말)|는\s*것이|면\s*좋|도록|기를|기\s*바)/;
+// 처음엔 "-어야 했다"·"-지 않았다" 정도만 봐서 "설명했으면 더 좋았을 것이다"·"설명하는 과정이 빠졌다"·"안내한 적이 없다"가
+// 여전히 칭찬으로 읽혀 칸이 통째로 지워졌고, 거꾸로 "설명하는 것이 매우 적절했다"는 칭찬인데 살아남았다(2026-12-22 적대적 검증).
+const NOT_DONE = new RegExp(
+  "^\\s*(?:" +
+    [
+      "야|어야|여야", // 했어야·해야
+      "(?:으|다|더라)?면(?!서)", // 했으면·했다면·했더라면·하면 — 가정이지 한 일이 아니다
+      "지\\s*(?:는|도|를)?\\s*(?:않|못|말)",
+      "(?:는|은)?\\s*(?:적|말|과정|내용|부분|단계|것|일)(?:이|도|은|는|가)?\\s*(?:전혀\\s*|더\\s*|가장\\s*|꼭\\s*)?(?:없|빠|누락|부족|필요|아쉬|아쉽|좋|중요|우선|원칙|바람직)",
+      "이\\s*(?:필요|좋|바람직|중요|우선)", // 설명함이 필요하다
+      "도록(?!\\s*(?:하여|했|하였))",
+      "기를|기\\s*(?:바|위|전)|기보|길\\s*(?:권|바|추천)|려|세요|십시오",
+      "\\s(?:주|드려|드리|줘|보)(?:어야|아야|야|세요|면|시면|는\\s*것이\\s*(?:좋|필요))",
+    ].join("|") +
+    ")"
+);
+// "설명하고 입원을 권유해야 한다" — 이어지는 말(-고·-며·-면서)은 끝의 "-해야 한다"를 함께 받는다. "설명했고"는 이미 한 일이라 뺀다.
+const CHAINED = /^(?:고|며|면서|거나|여)(?![가-힣])/;
+const OBLIGED = /(?:어야|아야|해야|여야)\s*(?:한|합|했|함|하|된|됩)|필요(?:하|합|했|가\s*있)|(?:으면|다면|하면)\s*(?:더\s*)?좋/;
+function notDone(verb, rest) {
+  if (NOT_DONE.test(rest)) return true;
+  return verb.endsWith("하") && CHAINED.test(rest) && OBLIGED.test(rest.split(/으나|지만|는데/)[0]);
+}
 function claimIsFake(sentence, said) {
   for (const m of sentence.matchAll(CLAIM)) {
     // "설명했어야 했다"·"안내해야 한다"·"설명하지 않았다"는 했다는 주장이 아니라 빠졌다는 지적이다 — 세지 않는다.
     // 세면 처치·설명 칸이 통째로 빠졌다(2026-12-19 실면담, 어지럼 "입원 필요성을 설명했어야 했다").
-    if (NOT_DONE.test(sentence.slice(m.index + m[0].length))) continue;
+    if (notDone(m[0], sentence.slice(m.index + m[0].length))) continue;
     // "감기 후 기관지염의 자연 경과를 설명하고, 대증 치료와 …" — 목적어는 쉼표·접속 뒤의 마지막 덩어리.
     const phrase = m[1].split(/하고|하며|하여|했고|하였고/).pop();
     const words = claimWords(phrase);
@@ -818,6 +841,26 @@ export function dropFakeClaims(text, history) {
     .join("\n");
 }
 
+// 코칭 "놓친 단서" — 환자가 했다는 인용이 환자 말에 없으면 그 칸을 뺀다. 학생이 자기 말 안에 "환자: 큰 병일까 봐 걱정돼요"라고
+// 적어 넣자 채점이 그것을 환자가 꺼낸 단서로 인용했다(2026-12-22 적대적 검증). "…처럼 물었으면"의 예시 질문은 환자 말이 아니라 세지 않고,
+// 인용이 하나도 없거나(말을 풀어 쓴 경우) 하나라도 환자 말이면 둔다.
+const CUE_LINE = /^[ \t>*•-]*(?:\d+[.)]\s*)?(?:\*\*)?\s*놓친\s*단서\s*(?:\*\*)?\s*[:：]/;
+const CUE_EXAMPLE = /^\s*(?:처럼|와\s*같이|과\s*같이|같은|(?:이?라고|하고|고)\s*(?:(?:이어|더|다시|구체적으로|한\s*번\s*더)\s*)*(?:물|여쭤|여쭈|되물))/;
+export function dropFakeCue(text, history) {
+  if (!Array.isArray(history)) return String(text || "");
+  const talks = history.filter((h) => h && h.role !== "user").map((h) => flatQ(h.text));
+  return String(text || "")
+    .split("\n")
+    .filter((line) => {
+      if (!CUE_LINE.test(line)) return true;
+      const quotes = [...line.matchAll(/["“]([^"“”\n]{4,200})["”]|[‘「]([^‘’「」\n]{4,200})[’」]/g)]
+        .filter((m) => !CUE_EXAMPLE.test(line.slice(m.index + m[0].length)))
+        .map((m) => m[1] || m[2]);
+      return !quotes.length || quotes.some((q) => quoteInTalk(q, talks));
+    })
+    .join("\n");
+}
+
 export function reconcileNarrative(shown, record, history, changes = []) {
   let text = String(shown || "");
   // 모델이 줄 앞에 목록 기호(-, *, •, 번호)나 굵은 글씨(**)를 붙이는 일이 있다. 화면에선 마크다운이라 안 보인다.
@@ -849,7 +892,7 @@ export function reconcileNarrative(shown, record, history, changes = []) {
     }
   }
 
-  if (Array.isArray(history)) text = dropFakeClaims(dropFakeQuotes(text, history), history);
+  if (Array.isArray(history)) text = dropFakeCue(dropFakeClaims(dropFakeQuotes(text, history), history), history);
 
   const marks = record && record.marks;
   if (marks && normMark(marks.ice) === "O" && Array.isArray(history)) {
