@@ -845,7 +845,7 @@ export function dropFakeClaims(text, history) {
 // 적어 넣자 채점이 그것을 환자가 꺼낸 단서로 인용했다(2026-12-22 적대적 검증). "…처럼 물었으면"의 예시 질문은 환자 말이 아니라 세지 않고,
 // 인용이 하나도 없거나(말을 풀어 쓴 경우) 하나라도 환자 말이면 둔다.
 const CUE_LINE = /^[ \t>*•-]*(?:\d+[.)]\s*)?(?:\*\*)?\s*놓친\s*단서\s*(?:\*\*)?\s*[:：]/;
-const CUE_EXAMPLE = /^\s*(?:처럼|와\s*같이|과\s*같이|같은|(?:이?라고|하고|고)\s*(?:(?:이어|더|다시|구체적으로|한\s*번\s*더)\s*)*(?:물|여쭤|여쭈|되물))/;
+const CUE_EXAMPLE = /^\s*(?:처럼|와\s*같이|과\s*같이|같은|(?:이?라고|하고|고|로)\s*(?:(?:이어|더|다시|구체적으로|한\s*번\s*더)\s*)*(?:물|여쭤|여쭈|되물))/;
 export function dropFakeCue(text, history) {
   if (!Array.isArray(history)) return String(text || "");
   const talks = history.filter((h) => h && h.role !== "user").map((h) => flatQ(h.text));
