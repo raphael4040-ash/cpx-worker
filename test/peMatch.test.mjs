@@ -243,3 +243,10 @@ test("\"진찰\" 신호에는 활력징후를 다시 읽지 않고, 재겠다고
   assert.doesNotMatch(PE_START_REPLY, /\d/);
   assert.match(peLocalReply("활력징후 재겠습니다.", pe), /혈압 120\/80/);
 });
+
+test("눈 움직임·동공 진찰에 안구돌출 소견을 내지 않는다", () => {
+  const f = { "안구": "안구돌출 없음", "갑상선 촉진": "커지지 않음" };
+  for (const q of ["제 손가락 따라 눈 움직여보세요", "제 손가락을 눈으로만 따라와 보세요", "눈에 불빛 비춰볼게요", "펜라이트로 눈에 빛을 비춰 보겠습니다", "눈꺼풀 뒤집어서 볼게요"]) assert.equal(matchFindings(q, f), null, q);
+  // 눈을 보는 말에는 그대로 답한다
+  assert.deepEqual(matchFindings("눈이 튀어나왔는지 눈을 보겠습니다", f).map((x) => x.key), ["안구"]);
+});
