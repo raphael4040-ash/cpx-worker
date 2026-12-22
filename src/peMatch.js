@@ -7,8 +7,9 @@
  * 여기서 학생 말을 소견 이름에 맞춰 보고, 확실히 맞는 것만 바로 돌려준다. 애매하면 null —
  * 호출부가 지금처럼 모델에 넘긴다. 틀린 소견을 주는 것보다 모델에 넘기는 편이 낫다.
  *
- * 런타임 의존이 없어서 test/peMatch.test.mjs 가 그대로 import 한다.
+ * 순수 함수만 있어 test/peMatch.test.mjs 가 그대로 import 한다.
  */
+import { CHECKS } from "./shared/scoring.js";
 
 // 학생이 쓰는 말 → 소견 이름에 쓰인 말. 소견 이름 쪽 낱말로 모은다.
 // 자세를 바꿔 재는 말 — 기립 혈압(아래 SYNONYMS)과 활력징후 구별(VITALS_SPECIAL)에 함께 쓴다.
@@ -211,8 +212,24 @@ export const EXPLAINING = /(의심|가능성|진단(?:은|이|으로|명)|때문
 const TEST_PLAN = /(?:CT|MRI|엑스레이|X-?ray|초음파|심전도|내시경|(?:피|혈액|소변|가래|객담)\s*검사)/i;
 const WRAP_UP = /(진통제|수액|수고하셨습니다|있을\s*수\s*있(?:어요|습니다|겠)|말씀해\s*주세요|(?:병원|응급실)에?\s*(?:바로\s*)?오세요|결과(?:가|는)?\s*나오면|다시\s*설명)/;
 const HANDS_ON = /(청진|촉진|타진|시진|눌러|누르|만져|두드|안진|반사|근력|감각|동공|들어\s*올|굽혀|숙여|걸어|따라\s*(?:해|하)|롬버그|손가락|재\s*보|잴게|재겠|측정|들어\s*볼|들어\s*보)/;
+// 진찰을 마친 뒤의 생활 안내·안전망 — "당분간 무리하지 마시고 부부관계도 쉬시는 게 좋아요. 피가 많이 나오거나 배가 많이 아프면 바로 응급실
+// 오세요."의 "배"가 진찰 마디로 읽혀, 환자 답 앞에 "(당분간 무리하지 마시고 …: 특이소견 없음)"이 달렸다(2026-12-23 산전 진찰 면담).
+const ADVICE = /(당분간|무리하지|응급실|병원에?\s*(?:바로\s*)?오|외래|다시\s*(?:뵐|뵙|봬|봐요|오)|(?:일주일|이\s*주|주일|한\s*달|며칠)\s*(?:뒤|후)에|끊지\s*마|상의해|상담|줄이시|줄이세|드시지\s*마|드시면|챙겨\s*드|쉬시|쉬세요|금연|금주|푹\s|운동(?:을|은|도)?\s*(?:하시|하세|꾸준)|불러\s*주세요|알려\s*주세요)/;
+const HANDS_ON_START = /^\s*[(（]/;
+const EXAM_DOING = /(볼게|볼께|보겠|봅니다|잴게|재겠|할게|하겠)/;
+export function isAdviceTurn(text) {
+  const t = String(text || "");
+  return ADVICE.test(t) && !(HANDS_ON.test(t) && EXAM_DOING.test(t));
+}
+// 진찰을 마치고 본 것을 알려 주는 말 — "다 됐어요. 눈이 많이 노랗고 배에 물이 차 있네요."에 환자가 반응하지 않고 소견 괄호를 다시 읊었다
+// (2026-12-23 황달 면담). 채점의 "진찰 결과 알림"과 같은 말로 고르고, 이어서 진찰하겠다는 말("볼게요")이 있으면 진찰로 둔다.
+export function isResultTurn(text) {
+  const t = String(text || "");
+  return CHECKS.peSummary.test(t) && !EXAM_DOING.test(t) && !/(?:보세요|주세요|보실래요|볼까요|주실래요|[?？])\s*[.~]*\s*$/.test(t) && !HANDS_ON_START.test(t);
+}
 export function isPlanOnlyTurn(text) {
   const t = String(text || "");
+  if (isAdviceTurn(t) || isResultTurn(t)) return true;
   return TEST_PLAN.test(t) && WRAP_UP.test(t) && !HANDS_ON.test(t);
 }
 
@@ -295,6 +312,14 @@ export function matchFindings(text, findings) {
   // 유방을 들어 올린 채 누른 소견이 맞았으면 그냥 유방을 만진 칸("유방 촉진(양측)")은 뺀다 — 같은 동작의 다른 답이다.
   if ([...matched].some((k) => keyTokens(k).includes("들어올린"))) {
     for (const k of [...matched]) if (baseOf(k) === "유방 촉진") matched.delete(k);
+  }
+  // "살살 눌러볼게요, 뗄 때 더 아픈지도요" — "배"를 빼고 말하면 반발통만 맞아 누를 때 아픈지(복부 촉진)가 조용히 빠졌다(2026-12-23 구토 면담).
+  if (matched.size === 1 && [...matched][0].startsWith("반발통") && /(?:눌러|만져)\s*(?:볼게|볼께|보겠|보고)|촉진/.test(text)) {
+    const press = keys.filter((k) => /^복부\s*(?:촉진|압통)$/.test(baseOf(k)));
+    if (!press.length) return null;
+    const only = [...matched];
+    matched.clear();
+    for (const k of [...press, ...only]) matched.add(k);
   }
   if (!matched.size || matched.size > 4) return null;
 
@@ -433,7 +458,7 @@ export function peLocalReply(text, pe) {
   // 허락을 구한 뒤 같은 말로 진찰을 이어 했으면 뒷부분을 진찰로 본다 (examAfterConsent).
   const rest = examAfterConsent(t);
   if (rest) return peLocalReply(rest, pe);
-  if (!t || ASKING.test(t) || CONSENT_ASK.test(t) || EXPLAINING.test(t)) return null;
+  if (!t || ASKING.test(t) || CONSENT_ASK.test(t) || EXPLAINING.test(t) || isAdviceTurn(t) || isResultTurn(t)) return null;
   const findings = pe.findings || {};
   const clauses = examClauses(t);
   const out = [];
@@ -486,7 +511,8 @@ export function examAfterConsent(text) {
 }
 
 /** 부위 낱말이 없어도 진찰 이름으로 보이는 마디("안진", "롬버그 검사", "소뇌 기능")까지 센다. */
-const looksExam = (c) => isExamClause(c) || /(검사|진찰|반사|안진|징후|청진|촉진|타진|시진|기능)/.test(c);
+// "얼굴 부은 데 있나 보고 숨소리도 들어볼게요"에 폐음만 나갔다(2026-12-23) — "있나/있는지/좀 보고"도 진찰 마디다.
+const looksExam = (c) => isExamClause(c) || /(검사|진찰|반사|안진|징후|청진|촉진|타진|시진|기능)|(?:있나|있는지|좀)\s*(?:살펴)?보고$/.test(c);
 
 /** 이 마디가 진찰 동작으로 보이는가 — 부위·동작 낱말이 있거나 활력징후를 재는 말. "검사 진행하겠습니다", "수고하셨습니다"는 아니다. */
 function isExamClause(c) {
