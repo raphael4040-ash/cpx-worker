@@ -129,6 +129,7 @@ export async function handleAiStart(request, env, cfg, cors) {
     {
       sessionId,
       topic: prepared.topic,
+      ...(geminiOnly ? { geminiOnly: true } : {}), // 점검 스크립트가 이 표시를 보고서야 면담을 돌린다
       model: backend === "gemini" ? geminiModel(env) : backend === "openrouter" ? openrouterModel(env) : env.AI_MODEL || DEFAULT_AI_MODEL,
       // 채점이 끝난 뒤 카드에 케이스 이름을 보여줄 때만 쓴다. 시스템 프롬프트는 내려주지 않는다.
       remainingToday: Math.max(0, userLimit - userSessions - 1),

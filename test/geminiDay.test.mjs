@@ -70,6 +70,7 @@ test("geminiOnly 면담은 하루 한도가 차면 429 로 끝나고 Workers AI�
   const { kv, start, chat } = await setup();
   const s = await start({ forceGemini: true, geminiOnly: true });
   assert.equal(s.status, 200, JSON.stringify(s));
+  assert.equal(s.geminiOnly, true);
   const r = await chat(s.sessionId);
   assert.equal(r.status, 429);
   assert.equal(r.error, "daily_budget_exhausted");
@@ -92,6 +93,7 @@ test("점검 계정이 아니면 geminiOnly 는 무시된다", async () => {
   const { start, chat } = await setup();
   const s = await start({ forceGemini: true, geminiOnly: true }, "student");
   assert.equal(s.status, 200, JSON.stringify(s));
+  assert.equal(s.geminiOnly, undefined);
   const r = await chat(s.sessionId, "student");
   assert.equal(r.status, 200, JSON.stringify(r));
   assert.equal(calls.gemini, 0);
