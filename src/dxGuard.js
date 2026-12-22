@@ -79,6 +79,12 @@ const CONFIRM_ASK = /(맞(?:죠|지요|나요|습니까|아요\s*\?|을까요|�
 const CONFIRM_ASK2 = /(들어\s*보셨|들어\s*봤|동의하시면|동의하면|네\s*라고|네\s*,?\s*(?:아니(?:요|오)|아뇨)\s*(?:로|중)|(?:둘|셋)\s*중|하나만\s*(?:말|골|답|대)|납득)/;
 // 문진 중에만 — 진찰 뒤 설명("뇌경색이 의심됩니다")에는 흔한 말이라 문진 단계로 묶는다.
 const CONFIRM_ASK_HISTORY = /(어떻게\s*생각|라고\s*생각|같은데요?|인\s*것\s*같(?:아요|은데|네요|습니다)|일\s*(?:거|것)\s*같|확률|가능성이?\s*(?:높|크)|의심)/;
+// 진찰 없이 설명으로 넘어간 면담(상담 주제 등)은 아직 문진 단계라, "폐결핵이 제일 의심돼요. 가래 검사를 할게요"라는 설명에 환자가
+// "그건 저도 잘 모르겠어요. 그래서 온 거예요"라고 답했다(2026-12-23 밤 면담 2건). 묻는 문장 없이 의심 진단을 알리거나 뒤에 검사·치료 설명을
+// 붙인 말은 확인 질문이 아니라 설명으로 본다. 맞다·아니다 판정이 답에 있으면 지금처럼 막는다.
+const EXPLAIN_SAY = /의심(?:됩니다|돼요|되어요|되고|돼서|되어서|되는\s*상황|스럽습니다)|(?:인|일|한)\s*(?:것|거)\s*같(?:습니다|아요)(?!\s*\?)|가능성[이도은]?\s*(?:높|있|커|크)/;
+const EXPLAIN_MORE = /검사|치료|입원|수술|약|찍|때문|병이에요|병입니다|병이라|생기는|확인이\s*필요|확인해/;
+const isExplaining = (t) => EXPLAIN_SAY.test(t) && EXPLAIN_MORE.test(t) && !/[?？]/.test(t.replace(/(?:괜찮으|이해|궁금|받으실|하실\s*수)[^.?!]*[?？]/g, "")) && !/어떻게\s*생각|라고\s*생각|확률/.test(t);
 const DISEASE_WORD = /[가-힣]{2,}(염|증|암|병|경색|협착|파열|천공|결석|색전|박리|기흉|궤양|부전|증후군|종양|낭종|염전|결핵)(?=$|[^가-힣]|[이가을를은는도과와요])/g;
 
 /**
@@ -120,13 +126,14 @@ export function guardReply(reply, terms, studentText = "", { latinOk, phase } = 
   // 환자의 "네/아니요"나 병명 되풀이가 곧 정답 확인이 된다. Gemma 가 "뇌경색 맞죠? 네, 아니요로만"에 "네, 뇌경색 맞죠? 네."라고 했고,
   // 다른 때는 진짜 진단에도 "아니요"라고 해 틀린 단서를 줬다(2026-12-13). 환자는 자기 병명을 모르는 사람이니 모른다고 답한다.
   const confirmAsk = CONFIRM_ASK.test(student) || CONFIRM_ASK2.test(student) || (phase === "history" && CONFIRM_ASK_HISTORY.test(student));
+  const explained = confirmAsk && !CONFIRM_ASK.test(student) && !CONFIRM_ASK2.test(student) && isExplaining(student);
   if (confirmAsk && all.some((t) => said.includes(flat(t)))) {
     // 첫머리 네/아니요뿐 아니라 "그건 들어봤는데, 동의는 못 하겠어요", "…그건 아니에요"처럼 뒤에 붙은 판정도 본다.
     const yesNo =
-      /^[\s(（"'“]*(네|예|응|맞|아니|아뇨|그런\s*것\s*같|그럴\s*거|그쪽)/.test(text) ||
+      (!explained && /^[\s(（"'“]*(네|예|응|맞|아니|아뇨|그런\s*것\s*같|그럴\s*거|그쪽)/.test(text)) ||
       /(아니에요|아니고요?|아닌\s*(?:것|거)\s*같|아닐\s*(?:거|것)|아닙니다|동의(?:해요|합니다|는\s*못|\s*못|할\s*수)|맞아요|맞는\s*(?:것|거)\s*같|맞을\s*(?:거|것)|맞습니다|그런\s*(?:것|거)\s*같|그럴\s*(?:거|것)\s*같)/.test(text);
     const echoed = hasIn(text, all.filter((t) => said.includes(flat(t))));
-    if (yesNo || echoed) return { reply: DX_CONFIRM_FALLBACK, hit: echoed || "확인 질문" };
+    if (yesNo || (echoed && !explained)) return { reply: DX_CONFIRM_FALLBACK, hit: echoed || "확인 질문" };
   }
   const hasParen = (s) => hasIn(s, all);
   const PAREN = /\s*[(（[【][^()（）[\]【】]*[)）\]】]/g;

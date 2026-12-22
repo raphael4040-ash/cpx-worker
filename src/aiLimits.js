@@ -2,8 +2,9 @@
  * "키 없이" 면담(aiRoutes.js)의 순수 계산 함수들. 런타임 의존(KV·AI·JSON import)이 없어서
  * test/aiLimits.test.mjs 가 그대로 import 해 검증한다.
  */
-import { examAfterConsent, EXPLAINING, isPlanOnlyTurn } from "./peMatch.js";
+import { examAfterConsent, EXPLAINING, isAdviceTurn, isPlanOnlyTurn, isResultTurn } from "./peMatch.js";
 import { META_ITEM } from "./historyMatch.js";
+import { isExamStart } from "./shared/scoring.js";
 
 const MAX_USER_TURNS = 60;
 const MAX_MESSAGE_CHARS = 1500;
@@ -75,19 +76,18 @@ export function looksLikeEvaluation(text) {
   return EVAL_MARKERS.filter((m) => t.includes(m)).length >= 2;
 }
 
+// 진찰 시작 판정은 사이트와 같은 규칙(shared/scoring.js isExamStart) — 단추·괄호 진찰·바로 말한 손 진찰("배 좀 눌러볼게요").
+// 서버만 괄호 낱말이 좁아 "(안진 검사)"를 사이트는 진찰로, 서버는 문진으로 보던 것도 같아진다(2026-12-23).
 const isCue = (m, word) => m.role === "user" && new RegExp(`^\\s*${word}\\s*$`).test(m.text);
-// 괄호 안 진찰 동사 — "진찰" 입력 없이도 진찰 모드로 바뀌는 규칙(프롬프트 "신체진찰 모드")과 맞춘다.
-// "(웃으며)" 같은 감정 지문은 걸리지 않는다.
-const PAREN_EXAM = /\([^)]*(촉진|청진|타진|시진|혈압|진찰|눌러|두드려|두드리|들어보|재보|측정)[^)]*\)/;
 
 /**
  * 이번 턴에 보낼 프롬프트 단계. 한 번 진찰에 들어가면 이후로도 진찰 단계로 본다.
- *   마지막 학생 말이 "평가" → eval / 그 전에 "진찰" 또는 괄호 진찰 동사가 있었으면 → pe / 아니면 history
+ *   마지막 학생 말이 "평가" → eval / 그 전에 "진찰"·괄호 진찰 동사·손으로 하는 진찰 말이 있었으면 → pe / 아니면 history
  */
 export function phaseFor(messages) {
   const last = messages[messages.length - 1];
   if (last && isCue(last, "평가")) return "eval";
-  const examStarted = messages.some((m) => isCue(m, "진찰") || (m.role === "user" && PAREN_EXAM.test(m.text)));
+  const examStarted = messages.some((m) => m.role === "user" && isExamStart(m.text));
   return examStarted ? "pe" : "history";
 }
 
@@ -208,6 +208,27 @@ export function wrapExamGuide(reply) {
   return (s.slice(0, m.index) + " (검사 결과는 이 자리에서 제공되지 않습니다.) " + s.slice(m.index + m[0].length))
     .replace(/\s{2,}/g, " ")
     .trim();
+}
+
+/**
+ * 진찰 단계에서 모델이 학생의 설명을 그대로 괄호에 옮겨 적었다 — "(드시던 항생제 때문에 생긴 약 발진으로 보여요. …) 네, 알겠습니다.",
+ * "(당분간 무리하지 마시고 …: 특이소견 없음)"(2026-12-23 Gemini 발진·산전 진찰 면담). 화면에는 진찰 소견처럼 보인다.
+ * 괄호 안(또는 ":" 앞)이 이번 학생 말에 그대로 있으면 뺀다. 소견이 붙은 진찰 이름("(정강이 누르기: 함요부종)")은 둔다 —
+ * "특이소견 없음"은 학생 말이 설명·결과 알림·생활 안내일 때만 뺀다. 빼고 남는 말이 없으면 고개를 끄덕이는 지문으로 대신한다.
+ */
+const flat = (s) => String(s || "").replace(/[^가-힣A-Za-z0-9]/g, "");
+export function dropStudentEcho(reply, studentText) {
+  const s = String(reply || "");
+  const said = flat(studentText);
+  const talking = EXPLAINING.test(studentText) || isAdviceTurn(studentText) || isResultTurn(studentText);
+  const out = s.replace(/[(（]([^()（）]*)[)）]/g, (m, inner) => {
+    const whole = flat(inner);
+    if (whole.length >= 12 && said.includes(whole)) return "";
+    if (talking && /(?:^|[:：])\s*특이\s*소견\s*없음\.?\s*$/.test(inner)) return "";
+    return m;
+  });
+  if (out === s) return s;
+  return out.replace(/[ \t]{2,}/g, " ").replace(/\n{2,}/g, "\n").trim() || "(환자가 고개를 끄덕입니다.)";
 }
 
 /**
