@@ -403,6 +403,27 @@ export const PE_START_REPLY = "(진찰을 시작합니다. 활력징후는 지�
 /** 신체진찰이 없는 카드("나쁜 소식 전하기")에서 "진찰"을 입력했을 때의 고정 답. */
 export const NO_PE_REPLY = "(이 케이스는 신체진찰 항목이 없습니다. 면담을 이어 가세요.)";
 
+/**
+ * 눈 움직임(외안근)·동공 진찰인데 카드의 눈 칸이 안구돌출·안검 소견뿐이면 "특이소견 없음"으로 바로 답한다.
+ * 모델에 넘겨도 카드에 있는 눈 소견을 그대로 읽어 "제 손가락 따라 눈 움직여보세요"에 "안구돌출 없음"이라고 했다(2026-12-22 라이브 확인, 심방세동).
+ * 카드 어디든 눈 움직임·동공·뇌신경 이야기가 있거나, 눈꺼풀이 늦게 따라오는 것처럼 눈을 움직일 때 보이는 이상이 있으면 null — 지금처럼 모델이 답한다.
+ */
+const EYE_MOVE = /손가락[^.?!]{0,10}따라|눈동자[^.?!]{0,8}움직|눈(?:을|만)?\s*(?:좀\s*)?(?:움직|굴려)|외안근|안구\s*운동/;
+const PUPIL = /(?:불빛|빛을?|펜\s*라이트|손전등)[^.?!]{0,8}(?:비추|비춰|비출)|대광\s*반사|동공/;
+const EYE_KEY = /^(?:눈|안구|안검|안검·안구|눈·피부)$/;
+export function eyeExamReply(text, findings) {
+  const t = String(text || "");
+  const move = EYE_MOVE.test(t);
+  if (move === PUPIL.test(t)) return null; // 둘 다 아니거나, 한 마디에 둘 다 말했으면 모델에 넘긴다
+  const all = Object.entries(findings || {}).map(([k, v]) => [k, String(v)]);
+  const eyes = all.filter(([k]) => EYE_KEY.test(k.trim()));
+  if (!eyes.length) return null;
+  const other = move ? /뇌\s*신경|안구\s*운동|외안근|눈\s*움직임|복시|둘로\s*보|안진|편위|의식\s*수준/ : /뇌\s*신경|동공|대광|의식\s*수준/;
+  if (all.some(([k, v]) => other.test(`${k} ${v}`))) return null;
+  if (eyes.some(([, v]) => /늦게|올라가|튀어나와|돌출되어/.test(v))) return null;
+  return move ? "(눈 움직임: 특이소견 없음)" : "(동공 반사: 특이소견 없음)";
+}
+
 export function peLocalReply(text, pe) {
   if (!pe) return null;
   const t = String(text || "").trim();
@@ -420,6 +441,8 @@ export function peLocalReply(text, pe) {
   let vitalsAsked = false;
   let allSure = clauses.length > 0;
   for (const c of clauses) {
+    const eye = eyeExamReply(c, findings);
+    if (eye) { if (!out.includes(eye)) out.push(eye); continue; }
     // 카드에 이름이 따로 있는 칸("체온·저체온 확인")이 먼저다 — 그 다음에 활력징후로 본다.
     const hit = matchFindings(c, findings);
     if (!hit && isVitalsAsk(c)) {
