@@ -36,13 +36,18 @@ Firestore 에 직접 씁니다.
    (최근 24시간 합계 10,000 뉴런 중 `AI_DAILY_NEURON_CAP` 만큼). 남은 양이 `AI_SESSION_RESERVE`
    보다 적으면 새 면담은 다음으로 넘어갑니다.
 2. **운영자 Gemini** (`GEMINI_MODEL`, 시크릿 `GEMINI_API_KEY`) — 구글 무료 한도 안에서.
-   하루 429 를 받으면 그날은 건너뜁니다(`src/geminiBackend.js`).
+   하루 429 를 받으면 구글이 초기화하는 태평양 자정(한국 오후 5시, 서머타임 오후 4시)까지 건너뜁니다
+   (`src/geminiBackend.js`, `src/geminiDay.js`).
 3. **OpenRouter** (`OPENROUTER_MODEL`, 시크릿 `OPENROUTER_API_KEY`) — 운영자 충전금. 키가 없으면
    꺼져 있고, 402(잔액 없음)를 받으면 그날은 건너뜁니다(`src/openrouterBackend.js`).
    응답에 실린 사용 금액(`usage.cost`, 달러)을 면담별 기록에 `costUsd` 로 쌓아 관리자 사용량 화면에 보여 줍니다.
 
 셋 다 쓸 수 없으면 `daily_budget_exhausted`(429)를 돌려주고, 학생은 본인 Gemini 키로 이어갈 수
 있습니다(`/interview/ai/handoff`). 1인당 하루 면담 수는 `AI_USER_DAILY_SESSIONS`(관리자는 무제한).
+
+점검 계정(`AI_TESTER_UIDS`)과 관리자는 `/interview/ai/start` 에 `forceGemini: true` 를 보내 Gemini 로 바로 시작할 수
+있습니다. `geminiOnly: true` 를 함께 보내면 Gemini 가 끝났을 때 다른 AI 로 넘기지 않고 429 로 끝냅니다(학생 몫의
+뉴런과 OpenRouter 충전금을 쓰지 않는 점검용).
 
 ### 시크릿 (대시보드 또는 `wrangler secret put` 으로만 넣습니다)
 

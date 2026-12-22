@@ -22,6 +22,7 @@ import { historyReply, historyBundleNote } from "./historyMatch.js";
 import { newSigKey, signReply, verifyAssistantTurns } from "./replySig.js";
 import { dxTerms, guardReply, latinAllow } from "./dxGuard.js";
 import { allowRequest } from "./guards.js";
+import { geminiDay, nextGeminiResetIso, deadTtlSec } from "./geminiDay.js";
 import { neuronsUsed, addNeurons, windowValues, windowKeys, freeAt, HOLD_KEY } from "./neuronWindow.js";
 import { addCounter, cachedUsage, rememberUsage, shouldFlushUsage } from "./kvBatch.js";
 import { prepareInterview, listScenarios, SAFETY_SETTINGS } from "./interviewRoutes.js";
@@ -88,10 +89,14 @@ export async function handleAiStart(request, env, cfg, cors) {
   // 뉴런이 모자라면 운영자 Gemini 키가 있을 때만 그쪽으로 시작한다. 면담 도중에는 제공자를 바꾸지 않는다.
   let backend = "workers";
   // 관리자 점검용 — 뉴런이 남아 있어도 Gemini 로 시작해 본다 (본인 토큰이 관리자일 때만, 키가 있을 때만).
-  if (body?.forceGemini === true && isTesterUser(user.uid, cfg, env) && geminiConfigured(env)) backend = "gemini";
+  // geminiOnly(점검 스크립트용) — Gemini 가 끝나면 Workers AI·OpenRouter 로 넘기지 않고 429 로 끝낸다. 학생 몫과 충전금을 쓰지 않게.
+  const force = body?.forceGemini === true && isTesterUser(user.uid, cfg, env) && geminiConfigured(env);
+  const geminiOnly = force && body?.geminiOnly === true;
+  if (geminiOnly && !(await geminiHasRoom(kv, env))) return json({ error: "daily_budget_exhausted", resetsAt: nextGeminiResetIso() }, 429, cors);
+  if (force) backend = "gemini";
   else if (used + limits.reserve > limits.cap) {
     // Gemini 무료 한도도 없으면 운영자 OpenRouter 충전금으로 (키가 있고 그날 402 를 받지 않았을 때).
-    if (await geminiHasRoom(kv, env, day)) backend = "gemini";
+    if (await geminiHasRoom(kv, env)) backend = "gemini";
     else if (await openrouterHasRoom(kv, env, day)) backend = "openrouter";
     else return json({ error: "daily_budget_exhausted", resetsAt: await reopenAt(kv, env, limits) }, 429, cors);
   }
@@ -113,17 +118,18 @@ export async function handleAiStart(request, env, cfg, cors) {
   const sessionId = crypto.randomUUID();
   await kv.put(
     `ai:session:${sessionId}`,
-    JSON.stringify({ uid: user.uid, sigKey: newSigKey(), dxTerms: prepared.topic === "나쁜 소식 전하기" ? [] : dxTerms(prepared.dx, prompts.history), dxLatinOk: latinAllow(`${prompts.history}\n${prompts.pe}`), backend, prompts, topic: prepared.topic, redFlagQs: prepared.redFlagQs || [], pe: prepared.pe, doorVitals: prepared.door?.vitals || null, age: prepared.door?.age ?? null, openings: prepared.openings, hx: prepared.hx || null }),
+    JSON.stringify({ uid: user.uid, sigKey: newSigKey(), dxTerms: prepared.topic === "나쁜 소식 전하기" ? [] : dxTerms(prepared.dx, prompts.history), dxLatinOk: latinAllow(`${prompts.history}\n${prompts.pe}`), backend, ...(geminiOnly ? { geminiOnly: true } : {}), prompts, topic: prepared.topic, redFlagQs: prepared.redFlagQs || [], pe: prepared.pe, doorVitals: prepared.door?.vitals || null, age: prepared.door?.age ?? null, openings: prepared.openings, hx: prepared.hx || null }),
     { expirationTtl: SESSION_TTL_SEC }
   );
   await addCounter(kv, userKey, 1);
   if (backend === "openrouter") await addCounter(kv, `ai:or:sessions:${day}`, 1);
-  if (backend === "gemini") await addCounter(kv, `ai:gem:sessions:${day}`, 1);
+  if (backend === "gemini") await addCounter(kv, `ai:gem:sessions:${geminiDay()}`, 1);
 
   return json(
     {
       sessionId,
       topic: prepared.topic,
+      ...(geminiOnly ? { geminiOnly: true } : {}), // 점검 스크립트가 이 표시를 보고서야 면담을 돌린다
       model: backend === "gemini" ? geminiModel(env) : backend === "openrouter" ? openrouterModel(env) : env.AI_MODEL || DEFAULT_AI_MODEL,
       // 채점이 끝난 뒤 카드에 케이스 이름을 보여줄 때만 쓴다. 시스템 프롬프트는 내려주지 않는다.
       remainingToday: Math.max(0, userLimit - userSessions - 1),
@@ -168,10 +174,11 @@ async function neuronFreeAt(kv, limits) {
   return freeAt(await windowValues(kv), limits.cap, limits.reserve) || new Date().toISOString();
 }
 
-/** 무료 면담이 다시 열리는 때 — Workers AI 창이 비는 때와 Gemini 하루 카운터가 풀리는 UTC 자정 중 이른 쪽. */
+/** 무료 면담이 다시 열리는 때 — Workers AI 창이 비는 때와 Gemini 하루 한도가 풀리는 태평양 자정(geminiDay.js) 중 이른 쪽. */
 async function reopenAt(kv, env, limits) {
   const w = await neuronFreeAt(kv, limits);
-  return geminiConfigured(env) && w > nextResetIso() ? nextResetIso() : w;
+  const g = nextGeminiResetIso();
+  return geminiConfigured(env) && w > g ? g : w;
 }
 
 /** POST /interview/ai/chat — {sessionId, messages:[{role:"user"|"assistant", text}]} */
@@ -305,14 +312,16 @@ export async function handleAiChat(request, env, cfg, cors) {
   const modelOf = () => (!gemini ? env.AI_MODEL || DEFAULT_AI_MODEL : provider === "openrouter" ? openrouterModel(env) : geminiModel(env));
   let model = modelOf();
   const orDeadKey = `ai:or:dead:${day}`;
-  const orOk = async () => openrouterConfigured(env) && (await orEnabled(kv)) && !(await getInt(kv, orDeadKey));
-  const gemReqKey = `ai:gem:req:${day}`;
-  const gemDeadKey = `ai:gem:dead:${day}`;
+  const only = session.geminiOnly === true; // 점검 면담 — Gemini 밖으로 넘기지 않는다 (handleAiStart)
+  const orOk = async () => !only && openrouterConfigured(env) && (await orEnabled(kv)) && !(await getInt(kv, orDeadKey));
+  const gday = geminiDay(now);
+  const gemReqKey = `ai:gem:req:${gday}`;
+  const gemDeadKey = `ai:gem:dead:${gday}`;
   const gemOnlyOk = async () => geminiConfigured(env) && !(await getInt(kv, gemDeadKey)) && (await getInt(kv, gemReqKey)) < geminiLimits(env).maxRequests;
   // 외부 제공자 중 지금 쓸 수 있는 쪽 — Gemini(무료)를 먼저, 없으면 OpenRouter(충전금).
   const extPick = async () => ((await gemOnlyOk()) ? "gemini" : (await orOk()) ? "openrouter" : null);
   const gemOk = async () => !!(await extPick());
-  let workersOk = used < limits.cap;
+  let workersOk = !only && used < limits.cap;
   const exhausted = async () => json({ error: "daily_budget_exhausted", resetsAt: await reopenAt(kv, env, limits) }, 429, cors);
   // 진행 중인 면담도 한쪽이 소진되면 다른 쪽으로 넘긴다 (대화 전체를 매번 보내는 구조라 이어서 할 수 있다). 둘 다 소진돼야 막힌다.
   const switchTo = async (toGemini, to) => {
@@ -499,7 +508,7 @@ export async function handleAiChat(request, env, cfg, cors) {
         await saveCounters();
         // 하루 한도가 찼으면 그날은 Gemini 로 새 면담을 시작하지 않고, Workers AI 에 여유가 있으면 이 면담을 거기서 이어간다.
         // (분당 한도로 몇 번 다시 부른 뒤에 하루 한도가 올 수도 있어 pass 0 만 보지 않는다. 그날 Gemini 를 닫으니 다시 오지 않는다.)
-        await kv.put(gemDeadKey, "1", { expirationTtl: 2 * 86400 });
+        await kv.put(gemDeadKey, "1", { expirationTtl: deadTtlSec(now) });
         if (pass < 4 && workersOk) {
           await switchTo(false);
           gemCalls = 0;
@@ -648,7 +657,7 @@ export async function handleAiHandoff(request, env, cfg, cors) {
   const limits = readLimits(env);
   const workersDone = (await neuronsUsed(kv, limits.cap)) >= limits.cap;
   const gemDone =
-    !geminiConfigured(env) || !!(await getInt(kv, `ai:gem:dead:${day}`)) || (await getInt(kv, `ai:gem:req:${day}`)) >= geminiLimits(env).maxRequests;
+    !geminiConfigured(env) || !!(await getInt(kv, `ai:gem:dead:${geminiDay()}`)) || (await getInt(kv, `ai:gem:req:${geminiDay()}`)) >= geminiLimits(env).maxRequests;
   const orDone = !(await openrouterHasRoom(kv, env, day));
   if (!(workersDone && gemDone && orDone)) return json({ error: "not_exhausted" }, 409, cors);
   if (!session.prompts?.all) return json({ error: "no_handoff" }, 409, cors);
@@ -813,7 +822,7 @@ export async function handleAiUsage(request, env, cfg, cors) {
     // 관리자 점검용 — Gemini 가 지금 닿는 것이 확인되면 오늘의 "죽음 표시"(지역 차단·하루 한도로 켜진 것)를 푼다.
     // 접속 확인이 실패한 상태에서는 풀지 않는다.
     if (b && b.resetGemini && probe && probe.ok) {
-      await kv.delete(`ai:gem:dead:${day}`);
+      await kv.delete(`ai:gem:dead:${geminiDay()}`);
       geminiReset = true;
     }
   } catch {
@@ -829,9 +838,9 @@ export async function handleAiUsage(request, env, cfg, cors) {
   const gem = {
     configured: geminiConfigured(env),
     model: geminiModel(env),
-    sessions: await getInt(kv, `ai:gem:sessions:${day}`),
-    requests: await getInt(kv, `ai:gem:req:${day}`),
-    exhausted: (await getInt(kv, `ai:gem:dead:${day}`)) === 1,
+    sessions: await getInt(kv, `ai:gem:sessions:${geminiDay()}`),
+    requests: await getInt(kv, `ai:gem:req:${geminiDay()}`),
+    exhausted: (await getInt(kv, `ai:gem:dead:${geminiDay()}`)) === 1,
     ...geminiLimits(env),
   };
   const openrouter = {
@@ -971,7 +980,7 @@ export async function handleAiStatus(env, cors, request = null, cfg = null) {
       model: env.AI_MODEL || DEFAULT_AI_MODEL,
       usedNeurons: used,
       capNeurons: limits.cap,
-      canStart: used + limits.reserve <= limits.cap || (await geminiHasRoom(kv, env, utcDay())) || (await openrouterHasRoom(kv, env, utcDay())),
+      canStart: used + limits.reserve <= limits.cap || (await geminiHasRoom(kv, env)) || (await openrouterHasRoom(kv, env, utcDay())),
       perUserDaily: limits.perUser,
       mine,
       resetsAt: used + limits.reserve <= limits.cap ? nextResetIso() : await reopenAt(kv, env, limits),
@@ -999,7 +1008,7 @@ function geminiLimits(env) {
 }
 
 /** Gemini 폴백으로 새 면담을 시작할 여유가 있는지 (키가 있고, 하루 면담 수·요청 수가 남았을 때). */
-async function geminiHasRoom(kv, env, day) {
+async function geminiHasRoom(kv, env, day = geminiDay()) {
   if (!geminiConfigured(env)) return false;
   const lim = geminiLimits(env);
   if (await getInt(kv, `ai:gem:dead:${day}`)) return false;
@@ -1030,7 +1039,7 @@ async function getInt(kv, key) {
   }
 }
 
-// 1인당 하루 면담 수·Gemini 하루 카운터는 UTC 날짜로 센다 (Workers AI 뉴런은 neuronWindow.js 의 24시간 창).
+// 1인당 하루 면담 수는 UTC 날짜로 센다 (Workers AI 뉴런은 neuronWindow.js 의 24시간 창, Gemini 는 geminiDay.js 의 태평양 날짜).
 function utcDay(d = new Date()) {
   return d.toISOString().slice(0, 10);
 }
