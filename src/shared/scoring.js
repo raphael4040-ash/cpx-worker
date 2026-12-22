@@ -501,6 +501,17 @@ function peFindingSeen(history) {
   return replies.some((t) => [...t.matchAll(FINDING_PAREN)].some((m) => !NOT_FINDING.test(m[1]) && !ACTING_NOTE.test(m[1].trim())));
 }
 
+// 계획을 말하고 "이렇게 진행해도 괜찮을까요?"라고 물었는데 AI 채점이 "지금 받을 수 있는지 확인하는 과정이 누락"이라며 Safety Netting 을 △ 로 줬다
+// (2026-12-22 라이브, 두근거림). 모델이 든 △ 이유가 이 확인 하나뿐이고, 대화에는 그 질문이 있을 때만 참을 돌려준다.
+const FEASIBLE_GAP = /(?:받|하|진행|실행|수용|시행|가능|동의|괜찮)[^.,]{0,14}(?:수\s*있는지|여부|한지|하는지|할지|은지)/;
+const GAP_WORD = /누락|빠[지졌뜨진]|부족|미흡|없|않|못/;
+function onlyFeasibleGap(text, closingTurns) {
+  const line = (String(text || "").match(/^[^\n]*Safety\s*Netting[^\n]*$/im) || [""])[0];
+  const gaps = line.split(/[,，;]|으나|지만|는데/).filter((x) => GAP_WORD.test(x));
+  if (!gaps.length || !gaps.every((x) => FEASIBLE_GAP.test(x) && !/악화|재방문|응급|필수\s*검사/.test(x))) return false;
+  return closingTurns.some((t) => PLAN_TEST.test(t) && /검사|치료|입원|수술|약/.test(t) && (t.match(/[^?.!\n]+[?.!]*/g) || []).some((s) => CHECKS.feasible.test(s) && ICE_ASK_END.test(s.trim())));
+}
+
 export function auditMarks(record, history, opts = {}) {
   const marks = record && record.marks;
   if (!marks || !Array.isArray(history)) return [];
@@ -608,6 +619,9 @@ export function auditMarks(record, history, opts = {}) {
     ? turns.slice(Math.max(peStart, lastAct) + 1).filter((t) => !CUE.test(t)).map((t) => t.replace(/\([^)]*\)/g, " "))
     : said.slice(-3);
   if (!badNews && !any(CHECKS.feasible, closingTurns)) cap("safety", "△", "검사·치료 계획을 지금 받을 수 있는지 확인하는 발화 없음");
+  if (!badNews && normMark(marks.safety) === "△" && !testsOnly(record) && any(CHECKS.safety, safetyTurns) && onlyFeasibleGap(opts.text, closingTurns)) {
+    floor("safety", "O", "계획을 말하고 그대로 해도 되는지 물은 말이 대화에 있음");
+  }
   if (!any(CHECKS.closing, said.slice(-3))) cap("closing", "X", "끝인사 없음");
 
   // 과거력·약물력·가족력·사회력을 하나도 묻지 않았다면 O 일 수 없다.
@@ -880,10 +894,12 @@ export function reconcileNarrative(shown, record, history, changes = []) {
     intro: /자기소개|환자\s*확인|본인\s*확인|신분|성함/,
     ice: /ICE|환자의\s*(?:생각|걱정|기대)|(?:생각|걱정|기대)\s*[,·]/,
     consent: /진찰\s*전\s*(?:설명|동의)|(?:동의|허락)를?\s*(?:구|얻)/,
+    safety: /계획[^.]{0,30}(?:수\s*있는지|여부)|(?:수\s*있는지|여부)를?\s*확인/,
   };
   const raisedKeys = changes.filter((c) => c.key && RAISED_TOPIC[c.key] && ORDER[c.to] > ORDER[c.from]).map((c) => c.key);
   if (raisedKeys.length) {
-    const at = text.search(/^[ \t>#*]*(?:\*\*)?\s*개선점/m);
+    // "3. 개선점"처럼 번호가 붙은 제목도 찾는다 — 안 찾으면 O 로 올린 항목을 "…해야 합니다"라고 쓴 줄이 남았다(2026-12-22).
+    const at = text.search(/^[ \t>#*]*(?:\d+[.)]\s*)?(?:\*\*)?\s*개선점/m);
     if (at >= 0) {
       const head = text.slice(0, at);
       const tail = text.slice(at).split("\n");
@@ -893,6 +909,12 @@ export function reconcileNarrative(shown, record, history, changes = []) {
       const kept = tail.filter((l, i) => i === 0 || i >= stop || !raisedKeys.some((k) => RAISED_TOPIC[k].test(l)));
       text = head + kept.join("\n");
     }
+  }
+
+  // 올린 Safety Netting 줄에 "…확인하는 과정이 누락됨"이 남으면 O 와 어긋난다.
+  if (raisedKeys.includes("safety")) {
+    text = text.replace(new RegExp(`^(${LEAD}Safety\\s*Netting[^:：\\n]*[:：]\\s*(?:\\*\\*)?\\s*O)[^\\n]*$`, "mi"), "$1 (악화 시 대처·재방문 안내, 계획과 그대로 해도 되는지 물음)");
+    if (record && /Safety\s*Netting|수용\s*여부|수\s*있는지/i.test(String(record.summary || ""))) record.summary = String(record.summary).replace(/((?:하였|했))으나[,，]?\s[^.]*(?:Safety\s*Netting|수용\s*여부|수\s*있는지)[^.]*\.?\s*$/i, "$1음.");
   }
 
   if (Array.isArray(history)) text = dropFakeCue(dropFakeClaims(dropFakeQuotes(text, history), history), history);

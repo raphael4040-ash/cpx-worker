@@ -250,3 +250,16 @@ test("눈 움직임·동공 진찰에 안구돌출 소견을 내지 않는다", 
   // 눈을 보는 말에는 그대로 답한다
   assert.deepEqual(matchFindings("눈이 튀어나왔는지 눈을 보겠습니다", f).map((x) => x.key), ["안구"]);
 });
+
+test("눈 움직임·동공 진찰은 카드의 눈 칸이 안구돌출뿐이면 특이소견 없음으로 바로 답한다", async () => {
+  const { peLocalReply } = await import("../src/peMatch.js");
+  const pe = (findings) => ({ findings, vitals: {} });
+  const af = pe({ "안검·안구": "안검지연이나 안구돌출 없음", "심음 청진": "불규칙" });
+  assert.equal(peLocalReply("제 손가락 따라 눈 움직여보세요", af), "(눈 움직임: 특이소견 없음)");
+  assert.equal(peLocalReply("눈에 불빛 비춰볼게요", af), "(동공 반사: 특이소견 없음)");
+  assert.match(peLocalReply("눈을 보겠습니다", af), /안구돌출 없음/);
+  // 눈을 움직일 때 보이는 이상이 있거나 다른 칸에 답이 있는 카드는 모델이 카드대로 답한다
+  assert.equal(peLocalReply("제 손가락 따라 눈 움직여보세요", pe({ "안구": "아래를 볼 때 눈꺼풀이 늦게 따라 내려온다" })), null);
+  assert.equal(peLocalReply("제 손가락 따라 눈 움직여보세요", pe({ "눈": "안구 돌출 없음", "뇌신경 진찰": "왼쪽 눈이 바깥으로 안 감" })), null);
+  assert.equal(peLocalReply("제 손가락 따라 눈 움직여보세요", pe({ "복부 촉진": "압통" })), null);
+});
