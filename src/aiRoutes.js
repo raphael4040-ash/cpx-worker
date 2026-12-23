@@ -123,11 +123,17 @@ export async function handleAiStart(request, env, cfg, cors) {
   }
 
   const sessionId = crypto.randomUUID();
-  await kv.put(
-    `ai:session:${sessionId}`,
-    JSON.stringify({ uid: user.uid, sigKey: newSigKey(), dxTerms: prepared.topic === "나쁜 소식 전하기" ? [] : dxTerms(prepared.dx, `${prompts.history}\n${Object.entries(prepared.pe?.findings || {}).flat().join("\n")}`), dxLatinOk: latinAllow(`${prompts.history}\n${prompts.pe}`), backend, ...(geminiOnly ? { geminiOnly: true } : {}), prompts, topic: prepared.topic, redFlagQs: prepared.redFlagQs || [], pe: prepared.pe, doorVitals: prepared.door?.vitals || null, age: prepared.door?.age ?? null, openings: prepared.openings, hx: prepared.hx || null }),
-    { expirationTtl: SESSION_TTL_SEC }
-  );
+  try {
+    await kv.put(
+      `ai:session:${sessionId}`,
+      JSON.stringify({ uid: user.uid, sigKey: newSigKey(), dxTerms: prepared.topic === "나쁜 소식 전하기" ? [] : dxTerms(prepared.dx, `${prompts.history}\n${Object.entries(prepared.pe?.findings || {}).flat().join("\n")}`), dxLatinOk: latinAllow(`${prompts.history}\n${prompts.pe}`), backend, ...(geminiOnly ? { geminiOnly: true } : {}), prompts, topic: prepared.topic, redFlagQs: prepared.redFlagQs || [], pe: prepared.pe, doorVitals: prepared.door?.vitals || null, age: prepared.door?.age ?? null, openings: prepared.openings, hx: prepared.hx || null }),
+      { expirationTtl: SESSION_TTL_SEC }
+    );
+  } catch (err) {
+    // 면담이 만들어지지 않았으면 오늘 횟수도 쓰지 않은 것으로 되돌린다.
+    await addCounter(kv, userKey, -1).catch(() => {});
+    throw err;
+  }
   if (backend === "openrouter") await addCounter(kv, `ai:or:sessions:${day}`, 1);
   if (backend === "gemini") await addCounter(kv, `ai:gem:sessions:${geminiDay()}`, 1);
 
@@ -326,8 +332,9 @@ export async function handleAiChat(request, env, cfg, cors) {
   const modelOf = () => (!gemini ? env.AI_MODEL || DEFAULT_AI_MODEL : provider === "openrouter" ? openrouterModel(env) : geminiModel(env));
   let model = modelOf();
   const orDeadKey = `ai:or:dead:${day}`;
+  let overloaded = false; // Workers AI 가 잠깐 붐벼 Gemini 로 넘긴 요청 — 거기서도 막히면 한도 소진이 아니라 "잠시 후 다시"다
   const only = session.geminiOnly === true; // 점검 면담 — Gemini 밖으로 넘기지 않는다 (handleAiStart)
-  const orOk = async () => !only && openrouterConfigured(env) && (await orEnabled(kv)) && !(await getInt(kv, orDeadKey));
+  const orOk = async () => !only && !overloaded && openrouterConfigured(env) && (await orEnabled(kv)) && !(await getInt(kv, orDeadKey));
   const gday = geminiDay(now);
   const gemReqKey = `ai:gem:req:${gday}`;
   const gemDeadKey = `ai:gem:dead:${gday}`;
@@ -336,7 +343,8 @@ export async function handleAiChat(request, env, cfg, cors) {
   const extPick = async () => ((await gemOnlyOk()) ? "gemini" : (await orOk()) ? "openrouter" : null);
   const gemOk = async () => !!(await extPick());
   let workersOk = !only && used < limits.cap;
-  const exhausted = async () => json({ error: "daily_budget_exhausted", resetsAt: await reopenAt(kv, env, limits) }, 429, cors);
+  const exhausted = async () =>
+    overloaded ? json({ error: "ai_busy" }, 503, cors) : json({ error: "daily_budget_exhausted", resetsAt: await reopenAt(kv, env, limits) }, 429, cors);
   // 진행 중인 면담도 한쪽이 소진되면 다른 쪽으로 넘긴다 (대화 전체를 매번 보내는 구조라 이어서 할 수 있다). 둘 다 소진돼야 막힌다.
   const switchTo = async (toGemini, to) => {
     gemini = toGemini;
@@ -577,9 +585,11 @@ export async function handleAiChat(request, env, cfg, cors) {
           continue;
         }
         await saveCounters();
-        if (pass < 4 && (await gemOk())) {
+        // 잠깐 붐빈 것뿐이라 충전금을 쓰는 OpenRouter 로는 넘기지 않는다.
+        if (pass < 4 && (await gemOnlyOk())) {
           workersOk = false;
-          await switchTo(true);
+          overloaded = true;
+          await switchTo(true, "gemini");
           spent = 0;
           continue;
         }

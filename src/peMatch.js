@@ -211,13 +211,13 @@ export const EXPLAINING = /(의심|가능성|진단(?:은|이|으로|명)|때문
 // 안내가 맞으니 그대로 두고, 처치·안전망·끝인사가 함께 있어 환자가 설명에 반응해야 하는 턴만 고른다.
 const TEST_PLAN = /(?:CT|MRI|엑스레이|X-?ray|초음파|심전도|내시경|(?:피|혈액|소변|가래|객담)\s*검사)/i;
 const WRAP_UP = /(진통제|수액|수고하셨습니다|있을\s*수\s*있(?:어요|습니다|겠)|말씀해\s*주세요|(?:병원|응급실)에?\s*(?:바로\s*)?오세요|결과(?:가|는)?\s*나오면|다시\s*설명)/;
-const HANDS_ON = /(청진|촉진|타진|시진|눌러|누르|만져|두드|안진|반사|근력|감각|동공|들어\s*올|굽혀|숙여|걸어|따라\s*(?:해|하)|롬버그|손가락|재\s*보|잴게|재겠|측정|들어\s*볼|들어\s*보|청진기|들을게|듣겠|누를게|만질게|만지겠|짚)/;
+const HANDS_ON = /(청진|촉진|타진|시진|눌러|누르|만져|두드|안진|반사|근력|감각|동공|들어\s*올|굽혀|숙여|걸어|따라\s*(?:해|하)|롬버그|손가락|재\s*[보볼]|잴게|재겠|측정|들어\s*볼|들어\s*보|청진기|들을게|듣겠|누를게|만질게|만지겠|짚)/;
 // 진찰을 마친 뒤의 설명·생활 안내·안전망 — "암이 허리뼈로 옮겨간 게 아닌지 꼭 확인해야 해요"에는 유방 소견을 다시 냈다(같은 날 허리 통증 면담).
 // "당분간 무리하지 마시고 부부관계도 쉬시는 게 좋아요. 피가 많이 나오거나 배가 많이 아프면 바로 응급실
 // 오세요."의 "배"가 진찰 마디로 읽혀, 환자 답 앞에 "(당분간 무리하지 마시고 …: 특이소견 없음)"이 달렸다(2026-12-23 산전 진찰 면담).
 const ADVICE = /(확인해야\s*(?:해요|돼요|합니다|됩니다)|(?:일|할|된)\s*수도\s*있(?:어요|고요|습니다|으세요)|당분간|무리하지|응급실|병원에?\s*(?:바로\s*)?오|외래|다시\s*(?:뵐|뵙|봬|봐요|오(?:세|시|셔|실))|(?:일주일|이\s*주|주일|한\s*달|며칠)\s*(?:뒤|후)에|끊지\s*마|상의해|상담|줄이시|줄이세|드시지\s*마|드시면|챙겨\s*드|(?<!숨[^.?!]{0,12}|내|들이)쉬(?:시|세요)|금연|금주|푹\s|운동(?:을|은|도)?\s*(?:하시|하세|꾸준)|불러\s*주세요|알려\s*주세요)/;
 const HANDS_ON_START = /^\s*[(（]/;
-const EXAM_DOING = /(볼게|볼께|보겠|봅니다|잴게|재겠|할게|할께|하겠|(?:들을|누를|만질|댈|두드릴|젖힐|비출|뒤집을|넣을|긁을|문지를|숙일|짚을)\s*[게께]|(?:듣|누르|만지|대|두드리|젖히|비추|뒤집|넣|긁|문지르|숙이|짚)겠)/;
+const EXAM_DOING = /(볼게|볼께|볼\s*(?:거예요|겁니다|거고|건데|텐데|테니)|보겠|봅니다|잴게|재겠|할게|할께|하겠|(?:들을|누를|만질|댈|두드릴|젖힐|비출|뒤집을|넣을|긁을|문지를|숙일|짚을)\s*[게께]|(?:듣|누르|만지|대|두드리|젖히|비추|뒤집|넣|긁|문지르|숙이|짚)겠)/;
 // 지금 진찰하겠다는 말끝이 없고 묻거나 알려 주는 말끝이면 진찰이 아니다 — "다리에 부종이 있으시네요", "코 막힘은 있으세요"(근력 소견),
 // "집에서 혈압을 재서 적어 오세요"(활력징후를 다시 읊음)에 소견 괄호가 나갔다.
 const ACT_NOW = /따라\s*오세요|(?:보|(?<!(?:말씀|얘기|이야기|설명)[^.?!]{0,6}|알려\s?)주|대|벌리|감으|뜨|누우|서|앉으|일어나|들이쉬|내쉬|쉬|뻗으|미)세요\s*[.!~]*$|보실게요|봅시다|(?:촉진|청진|타진|시진|진찰|검사|확인|측정|시행|진행)\s*(?:합니다|할게요|하겠습니다)/;
@@ -226,7 +226,8 @@ const NOT_HANDS = /(?:집|댁)에서|초음파|CT|MRI|엑스레이|X-?ray|촬영
 export function isTalkTurn(text) {
   const t = String(text || "").trim();
   if (HANDS_ON_START.test(t)) return false;
-  if (NOT_HANDS.test(t)) return true;
+  // "사진 찍기 전에 배를 먼저 눌러 볼게요"처럼 손으로 하겠다는 말이 같이 있으면 진찰이다.
+  if (NOT_HANDS.test(t) && !(HANDS_ON.test(t) && EXAM_DOING.test(t))) return true;
   return TALK_END.test(t) && !EXAM_DOING.test(t) && !ACT_NOW.test(t);
 }
 const EXAM_ACT = /청진|촉진|타진|시진|눌러|누르|누를|누릅|만져|만집|두드/;
@@ -406,6 +407,8 @@ const VITALS_WORDS = /활력\s*징후|바이탈|혈압|맥박|체온|호흡수|�
 // 재는 동작이 있어야 한다 — "혈압이 높으셔서 걱정이네요" 같은 말에 활력징후를 읽지 않는다.
 const VITALS_VERB = /재|잴|측정|확인|체크|볼게|보겠|봐|보고|부터/;
 const VITALS_SPECIAL = new RegExp(`${POSTURE}|누워|양팔|양쪽|양측|좌우|두\\s*팔|반대|다시|재측정|안정\\s*후|분\\s*쉬|팔\\s*혈압|손목|요골|발등|족배|말초|동시에`);
+// 양팔 비교 칸이 없는 환자는 어느 팔로 재든 지시문의 활력징후다(칸이 있는 환자는 그 칸을 먼저 본다).
+const ONE_ARM = /(?:왼|오른|좌측|우측)\s*(?:쪽|편)?\s*팔(?:에서|에|의|로)?/g;
 /** 이 말(한 마디)이 활력징후만 재겠다는 말인가 — 다른 진찰 부위가 섞여 있으면 아니다. */
 export function isVitalsAsk(text) {
   const t = String(text || "");
@@ -489,7 +492,7 @@ export function peLocalReply(text, pe) {
     // 한쪽 팔만 짚어 재도 카드에 양팔 비교 칸이 있으면 그 소견이다 — 양쪽에 같은 숫자를 주어 대동맥박리의 좌우 차이가 사라졌다.
     const arm = !hit && /(?:왼|오른|좌측|우측|반대|다른)\s*(?:쪽|편)?\s*팔/.test(c) && /혈압/.test(c) && Object.keys(findings).find((k) => /^(?:양팔|반대쪽 팔) 혈압$/.test(k));
     if (arm) { if (!seen.has(arm)) { seen.add(arm); out.push(findingsReply([{ key: arm, text: findings[arm] }], pe.vitals)); } continue; }
-    if (!hit && isVitalsAsk(c)) {
+    if (!hit && isVitalsAsk(c.replace(ONE_ARM, " "))) {
       const v = vitalsReply(pe.vitals);
       if (!v) { allSure = false; break; }
       if (!vitalsAsked) out.push(v);
@@ -567,7 +570,7 @@ export function peTurnNote(text, pe) {
   const seen = new Set();
   for (const c of clauses) {
     const hit = matchFindings(c, (pe && pe.findings) || {});
-    if (!hit && isVitalsAsk(c)) {
+    if (!hit && isVitalsAsk(c.replace(ONE_ARM, " "))) {
       const v = vitalsReply(pe && pe.vitals);
       if (v && !known.includes(v)) known.push(v);
       continue;

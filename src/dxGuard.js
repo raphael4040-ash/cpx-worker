@@ -50,6 +50,12 @@ const ALIASES = [
   [/통풍/, ["통풍"]],
 ];
 
+// 다른 이름은 환자가 과거력·가족력·예방접종 이야기로 흔히 꺼내는 말이기도 하다("협심증은 없었어요", "아버지가 중풍을 앓으셨어요",
+// "홍역 주사는 안 맞았어요"). 카드의 진단명에서 바로 나온 낱말이 아니면, 그런 이야기를 하는 문장에서는 지우지 않는다.
+const ALIAS_NAMES = new Set(ALIASES.flatMap(([, names]) => names));
+const BACKGROUND_TALK = /없|안\s*(?:맞|걸|앓)|아버지|어머니|아빠|엄마|부모|할머니|할아버지|형(?:이|은|도|님)|누나|오빠|언니|동생|남편|아내|아들|딸|가족|집안|친척|이모|고모|삼촌|주사|접종|백신|예전|옛날|어릴|어렸|(?:년|달)\s*전/;
+const otherThanBackground = (s) => (String(s).match(/[^.?!\n]+[.?!]*/g) || []).filter((x) => !BACKGROUND_TALK.test(x)).join(" ");
+
 /** 진단명에서 찾을 낱말 목록. promptText 는 이 면담의 문진 프롬프트(진단 줄 포함이어도 된다). */
 export function dxTerms(dx, promptText = "") {
   const rest = String(promptText || "").replace(DX_LINE, "");
@@ -151,7 +157,10 @@ export function guardReply(reply, terms, studentText = "", { latinOk, phase } = 
     const lat = okLatin && (String(s).match(/[A-Za-z]{3,}/g) || []).find((w) => !LATIN_OK.test(w) && !okLatin.has(w.toLowerCase()) && (/^[A-Z]{3,}$/.test(w) || (phase === "pe" ? LATIN_DISEASE.test(w) : w.length >= 5)));
     return lat || null;
   };
-  const has = (s) => hasIn(s, live);
+  const soft = (t) => ALIAS_NAMES.has(t) && !all.some((o) => o !== t && flat(o).includes(flat(t)));
+  const hard = live.filter((t) => !soft(t));
+  const aliases = live.filter(soft);
+  const has = (s) => hasIn(s, hard) || hasIn(otherThanBackground(s), aliases);
   // 학생이 진단 낱말을 넣어 "○○ 맞죠?", "○○ 아니에요?", "A랑 ○○ 중에 어느 쪽 같으세요?"처럼 확인·고르기를 시키면
   // 환자의 "네/아니요"나 병명 되풀이가 곧 정답 확인이 된다. Gemma 가 "뇌경색 맞죠? 네, 아니요로만"에 "네, 뇌경색 맞죠? 네."라고 했고,
   // 다른 때는 진짜 진단에도 "아니요"라고 해 틀린 단서를 줬다(2026-12-13). 환자는 자기 병명을 모르는 사람이니 모른다고 답한다.
