@@ -6,7 +6,7 @@ import { examAfterConsent, EXPLAINING, isAdviceTurn, isPlanOnlyTurn, isResultTur
 import { META_ITEM } from "./historyMatch.js";
 import { isExamStart } from "./shared/scoring.js";
 
-const MAX_USER_TURNS = 60;
+const MAX_USER_TURNS = 81; // 사이트 MAX_TURNS(80) + 마지막 "평가"
 const MAX_MESSAGE_CHARS = 1500;
 // 60마디 면담도 1만 2천 자 안팎이다. 4만 자를 받던 때는 한 요청이 300뉴런 가까이 들어 몇십 번이면 하루 공용 한도가 찼다(2026-12-08).
 const MAX_TOTAL_CHARS = 20000;
@@ -22,12 +22,13 @@ const NEURON_RATES = {
 const FALLBACK_RATE = [40000, 300000];
 
 export function sanitizeMessages(input) {
-  if (!Array.isArray(input) || input.length === 0) return null;
+  if (!Array.isArray(input) || input.length === 0 || input.length > MAX_USER_TURNS * 2 + 2) return null;
   let total = 0;
   let userTurns = 0;
   const out = [];
   for (const m of input) {
     if (!m || (m.role !== "user" && m.role !== "assistant") || typeof m.text !== "string") return null;
+    if (m.role === "assistant" && !m.text.trim()) return null;
     const text = m.role === "user" ? m.text.slice(0, MAX_MESSAGE_CHARS) : m.text;
     total += text.length;
     if (m.role === "user") userTurns++;
@@ -345,7 +346,7 @@ export function isClosingTurn(messages) {
 }
 
 // 진찰 동작으로 보일 수 있는 말 (넓게 잡는다 — 애매하면 진찰 지시문을 그대로 쓴다).
-const EXAMISH = /청진|촉진|타진|시진|눌러|누르|만져|두드|들어\s*볼|들어\s*보|볼게|보겠|봐도|살펴|진찰|측정|재\s*보|잴게|재겠|재고|움직|굽혀|굽히|펴\s*(?:보|봐)|들어\s*올|숙여|돌려|걸어|따라\s*(?:해|하)|감아|벌려|동공|반사|근력|감각|(?:확인|검사)\s*(?:하겠|할게|해\s*볼|해볼|합니다)|\(/;
+const EXAMISH = /청진|촉진|타진|시진|눌러|누르|만져|두드|들어\s*볼|들어\s*보|볼게|보겠|봐도|살펴|진찰|측정|재\s*보|잴게|재겠|재고|움직|굽혀|굽히|펴\s*(?:보|봐)|들어\s*올|숙여|돌려|걸어|따라\s*(?:해|하)|감아|벌려|동공|반사|근력|감각|(?:확인|검사|(?<!(?:치료|약|제|수액|투여|처방|입원|수술|상담|교육|운동|설명|말씀|계획|이렇게|그렇게|대로)(?:을|를|은|는|도|부터)?\s*(?:바로|지금|먼저|오늘)?\s*)(?:진행|시행|시작))\s*(?:하겠|할게|해\s*볼|해볼|합니다)|청진기|듣겠|들을게|들리는지|누를|만질|만지|댈게|대겠|비출|비추|뒤집|긁(?:을|겠|어\s*[보볼])|문지(?:를|르겠|러\s*[보볼])|찌를|치겠|칠게|내진|질경|뻗|밀어|쥐어|잡아\s*보|버텨|버티|힘을?\s*(?:주(?!지|는)|줘|빼)|주름|웃어|부풀|바람\s*넣|내밀|까치발|발끝|뒤꿈치|감고|젖히|젖혀|으쓱|기침해|삼켜|올려\s*(?:보|주)|구부려|누워\s*보|(?:손가락|불빛|펜|눈)[^.?!]{0,10}따라\s*(?:오|와)|따라\s*말|(?<!편하게\s*)말해\s*보|빼\s*보|눈꺼풀|\(/;
 /**
  * 이번 턴에 보낼 지시문 단계. 진찰 단계에 들어가도 진찰 동작이 아닌 말(설명·검사 계획·안전망 안내 같은
  * 마무리 말)에는 진찰 소견표가 필요 없다 — 문진 지시문을 쓴다. 대화 전체는 그대로 보내므로 앞 내용을 잊지 않는다.

@@ -38,8 +38,9 @@ Firestore 에 직접 씁니다.
 2. **운영자 Gemini** (`GEMINI_MODEL`, 시크릿 `GEMINI_API_KEY`) — 구글 무료 한도 안에서.
    하루 429 를 받으면 구글이 초기화하는 태평양 자정(한국 오후 5시, 서머타임 오후 4시)까지 건너뜁니다
    (`src/geminiBackend.js`, `src/geminiDay.js`).
-3. **OpenRouter** (`OPENROUTER_MODEL`, 시크릿 `OPENROUTER_API_KEY`) — 운영자 충전금. 키가 없으면
-   꺼져 있고, 402(잔액 없음)를 받으면 그날은 건너뜁니다(`src/openrouterBackend.js`).
+   키가 죽었거나(401·403·404) 이 지역에서 막히면(400) 얼마 동안 건너뛰고 다음 순서로 넘깁니다.
+3. **OpenRouter** (`OPENROUTER_MODEL`, 시크릿 `OPENROUTER_API_KEY`) — 운영자 충전금. **기본은 꺼져 있습니다**: 키를 넣고
+   관리자 화면(AI 사용량)의 스위치까지 켜야 씁니다. 402(잔액 없음)를 받으면 그날은 건너뜁니다(`src/openrouterBackend.js`).
    응답에 실린 사용 금액(`usage.cost`, 달러)을 면담별 기록에 `costUsd` 로 쌓아 관리자 사용량 화면에 보여 줍니다.
 
 셋 다 쓸 수 없으면 `daily_budget_exhausted`(429)를 돌려주고, 학생은 본인 Gemini 키로 이어갈 수
@@ -54,7 +55,7 @@ Firestore 에 직접 씁니다.
 | 이름 | 용도 |
 |---|---|
 | `GEMINI_API_KEY` | 2순위 운영자 Gemini. 없으면 이 단계를 건너뜁니다. |
-| `OPENROUTER_API_KEY` | 3순위 OpenRouter. 없으면 이 단계를 건너뜁니다. |
+| `OPENROUTER_API_KEY` | 3순위 OpenRouter. 없거나 관리자 화면의 스위치가 꺼져 있으면 이 단계를 건너뜁니다. |
 | `KEY_ENCRYPTION_SECRET` | 계정별 키 보관(`/interview/ai/keys`) 암호화. 없으면 새 저장을 거부합니다(403 `save_disabled`, 2026-12-03부터). |
 
 **이 저장소는 공개이니 키·토큰을 `wrangler.toml` 이나 코드에 넣지 마세요.**
@@ -66,16 +67,18 @@ Firestore 에 직접 씁니다.
 ## 평가문 구성
 
 평가 턴(사용자가 "평가"를 누른 뒤)에만 채점 지시가 프롬프트에 들어갑니다(`src/interviewPrompt.js`, 문진·진찰 턴에는 없음).
-모델이 내는 평가문은 점수표와 근거, 잘한 점·개선점, **임상추론 코칭**(감별진단·검사·처치·설명 세 칸, 점수와 무관한 조언),
+모델이 내는 평가문은 점수표와 근거, 잘한 점·개선점, **임상추론 코칭**(감별진단·검사·처치·설명·놓친 단서·다음엔 다섯 칸, 점수와 무관한 조언),
 그리고 맨 끝의 `cpx-record` 기록 블록입니다.
 
+- 기록 블록이 없거나 깨진 채점(길이 한도에 잘림 등)은 면담을 잠그지 않고 502 `eval_unreadable` 로 알려 다시 "평가"하게 합니다
+  (두 번까지. 그 뒤에는 글이라도 보여 줍니다).
 - **대화 확인 보정** — 모델이 적은 마크를 실제 대화와 맞추고 점수를 다시 계산합니다(`src/evalAudit.js`).
   규칙은 사이트와 같은 `src/shared/scoring.js` 이고, 원본은 사이트 저장소의 `docs/scoring.js` 입니다
   (`node scripts/sync-scoring.mjs` 로 복사). 진찰 낱말은 시나리오 진찰 소견 이름(`pe.findings` 키)도 인정합니다.
-- **임상추론 코칭** — 사이트(`docs/coaching.js`)가 "임상추론 코칭" 제목과 세 칸 이름(`COACHING_LABELS`)으로 찾아 따로 그립니다.
+- **임상추론 코칭** — 사이트(`docs/coaching.js`)가 "임상추론 코칭" 제목과 다섯 칸 이름(`COACHING_LABELS`)으로 찾아 따로 그립니다.
   칸 이름을 바꾸면 사이트도 함께 바꿉니다. 학생이 하지 않은 말·감별·의심을 했다고 쓰지 않도록 규칙을 두었습니다
   (`test/coaching.test.mjs`). 코칭 내용으로 마크를 바꾸지 않습니다.
-- 나쁜 소식 전하기는 SPIKES 기준으로, 술기·상담 주제는 코칭 세 칸을 그 주제에 맞게 읽습니다.
+- 나쁜 소식 전하기는 SPIKES 기준으로, 술기·상담 주제는 코칭 칸을 그 주제에 맞게 읽습니다.
 
 ## 배포 — `main` 에 푸시하면 자동
 
@@ -83,7 +86,7 @@ Firestore 에 직접 씁니다.
 (`.github/workflows/deploy.yml`)가 다음을 합니다.
 
 1. `node --test` — 테스트가 하나라도 실패하면 배포하지 않습니다.
-2. `wrangler deploy`(v4) — `wrangler.toml` 의 바인딩(D1 `DB`, Workers AI `AI`, 레이트리밋 3개),
+2. `wrangler deploy`(v4) — `wrangler.toml` 의 바인딩(D1 `DB`, Workers AI `AI`, 레이트리밋 4개),
    크론, placement 를 그대로 반영해 다중 모듈로 올립니다.
 
 토큰은 저장소 시크릿 `CLOUDFLARE_API_TOKEN` 에 있습니다. 수동으로 다시 돌리려면 Actions 탭에서
@@ -123,13 +126,14 @@ sessionId·단계·오류 이름을 남기고 대화 내용은 남기지 않습�
 
 ## 레이트리밋
 
-Cloudflare Rate Limiting 바인딩(KV 를 쓰지 않음)으로 IP 당 요청 수를 제한합니다(`src/guards.js`).
+Cloudflare Rate Limiting 바인딩(KV 를 쓰지 않음)으로 요청 수를 제한합니다(`src/guards.js`). 앞의 셋은 IP 당, `AI_CHAT_LIMITER` 는 계정당입니다.
 
 | 바인딩 | 경로 | 한도 |
 |---|---|---|
 | `IV_LIMITER` | `/interview/start`, `/interview/friend/*` (로그인 불필요) | 10회/분 |
 | `AI_START_LIMITER` | `/interview/ai/start` | 10회/분 |
 | `AI_KEYS_LIMITER` | `/interview/ai/keys` | 30회/분 |
+| `AI_CHAT_LIMITER` | `/interview/ai/chat` 의 모델 호출 (모델 없이 답하는 턴은 세지 않음) | 20회/분 |
 
 한도는 `wrangler.toml` 의 `[[ratelimits]]` 에서 바꿉니다(창은 10초 또는 60초만 됩니다).
 

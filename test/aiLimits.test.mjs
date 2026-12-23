@@ -13,12 +13,16 @@ test("대화는 user 로 끝나야 하고 역할·형식이 맞아야 한다", (
 test("학생 메시지 길이·턴 수·전체 길이를 제한한다", () => {
   const long = sanitizeMessages([{ role: "user", text: "가".repeat(5000) }]);
   assert.equal(long[0].text.length, 1500);
-  const many = Array.from({ length: 61 }, () => [
+  const many = Array.from({ length: 82 }, () => [
     { role: "user", text: "q" },
     { role: "assistant", text: "a" },
   ]).flat();
   many.pop();
   assert.equal(sanitizeMessages(many), null);
+  assert.ok(sanitizeMessages(many.slice(0, -2)), "사이트 상한 80마디 + 평가는 받는다");
+  // 빈 환자 줄은 서명 확인 뒤 지문으로 늘어나 글자 수 상한을 피해 갔다.
+  assert.equal(sanitizeMessages([{ role: "assistant", text: " " }, { role: "user", text: "q" }]), null);
+  assert.equal(sanitizeMessages([...Array.from({ length: 200 }, () => ({ role: "assistant", text: "a" })), { role: "user", text: "q" }]), null);
   assert.equal(sanitizeMessages([{ role: "assistant", text: "가".repeat(40001) }, { role: "user", text: "q" }]), null);
 });
 

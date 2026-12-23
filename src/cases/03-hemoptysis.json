@@ -320,12 +320,12 @@
         "immobility": ["3주 전에 무릎 수술을 받고 거의 누워 지냈어요.", "허리를 다쳐서 2주 정도 못 움직였어요.", "최근에 수술받거나 오래 누워 지낸 적은 없어요."],
         "immobilityPmh": ["3주 전 무릎 수술 후 거의 누워 지냄.", "2주 전 허리를 다쳐 거의 못 움직임.", ""],
         "travel": ["그런 일은 없었어요.", "그런 일은 없었어요.", "지난주에 열두 시간 비행기를 타고 왔어요."],
-        "cancerHx": ["작년부터 암 치료를 받고 있어요.", "암 진단받은 적은 없어요."],
-        "cancerPmh": ["작년부터 암으로 항암주사 치료 중. ", ""],
-        "ocp": [{ "text": "피임약을 몇 달째 먹고 있어요.", "sexOnly": "female", "maxAge": 52 }, "그런 약은 안 먹어요."],
-        "ocpMeds": [{ "text": "경구피임약 복용 중", "sexOnly": "female", "maxAge": 52 }, "복용 약 없음"]
+        "cancerHx": ["작년에 대장암 진단을 받고 항암주사를 맞고 있어요.", "암 진단받은 적은 없어요.", "암 진단받은 적은 없어요."],
+        "cancerPmh": ["작년 대장암 진단, 항암주사 치료 중. ", "", ""],
+        "ocp": ["그런 약은 안 먹어요.", { "text": "피임약을 몇 달째 먹고 있어요.", "sexOnly": "female", "maxAge": 52 }, "그런 약은 안 먹어요."],
+        "ocpMeds": ["복용 약 없음", { "text": "경구피임약 복용 중", "sexOnly": "female", "maxAge": 52 }, "복용 약 없음"]
       },
-      "pairedVariations": [["legSx", "legFinding"], ["immobility", "travel", "immobilityPmh"], ["cancerHx", "cancerPmh"], ["ocp", "ocpMeds"]],
+      "pairedVariations": [["legSx", "legFinding"], ["immobility", "travel", "immobilityPmh"], ["cancerHx", "cancerPmh", "ocp", "ocpMeds"]],
       "disclosure": {
         "spontaneous": ["숨이 차다는 것", "가래에 피가 섞였다는 것"],
         "onlyIfAsked": ["흉막성 흉통", "한쪽 다리 부기와 통증", "최근 수술·부동", "장거리 이동", "암 병력", "피임약 복용"]

@@ -107,6 +107,16 @@ export class D1KV {
     await this.db.prepare("DELETE FROM kv WHERE key = ?").bind(key).run();
   }
 
+  /** 접두사(from 이상 to 이하)의 키와 값을 쿼리 한 번으로 — 무료 D1 은 워커 실행 한 번에 쿼리 50개까지다. */
+  async entries({ prefix = "", from = prefix, to = prefix + MAX_CHAR } = {}) {
+    await this.ready();
+    const { results } = await this.db
+      .prepare("SELECT key, value FROM kv WHERE key >= ? AND key <= ? AND (expires_at IS NULL OR expires_at > ?) ORDER BY key")
+      .bind(from, to, nowSec())
+      .all();
+    return (results || []).map((r) => [r.key, r.value]);
+  }
+
   /** KV list 와 같은 모양: {keys:[{name, expiration?}], list_complete, cursor}. cursor 는 마지막 키 이름이다. */
   async list({ prefix = "", cursor, limit = 1000 } = {}) {
     await this.ready();

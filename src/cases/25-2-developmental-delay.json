@@ -38,6 +38,7 @@
         "style": "협조적이고 아이 자랑도 섞어 말한다. 어린이집 교사가 검사를 권했다고 한다"
       },
       "peds": {
+        "age": "세 돌 지나고 두 달쯤 됨(38개월)",
         "birth": "재태 39주, 출생체중 3.2 kg, 자연분만. 신생아 중환자실 입원력 없음, 황달로 광선치료 받은 적 없음",
         "newbornHearing": "신생아 청력선별검사 양쪽 모두 통과(수첩에 기록 있음)",
         "feeding": "모유 6개월 뒤 분유, 이유식 6개월 시작. 씹고 삼키는 데 문제 없고 사레들리지 않음",
@@ -99,7 +100,7 @@
       "variations": {
         "fhChart": ["아버지도 말이 늦었음", "언어 지연 가족력 없음"],
         "onsetMonths": [18, 20, 24], "severity": [3, 4, 5],
-        "height": [94, 96, 98], "weight": [14, 15, 16], "headCirc": [49, 50, 51],
+        "height": [94, 96, 98], "weight": [14, 15, 16], "headCirc": [{"text": "49.5", "sexOnly": "male"}, {"text": "50", "sexOnly": "male"}, {"text": "48.5", "sexOnly": "female"}, {"text": "49", "sexOnly": "female"}],
         "fhx": ["아빠도 말이 늦었다고 시어머니가 그러세요.", "가족 중에 말 늦은 사람은 없어요."],
         "lateExcuse": [
           {"text": "시댁에서 '남자애는 원래 늦다'고 해서 지켜보다 왔다는 것", "sexOnly": "male"},
@@ -137,6 +138,7 @@
         "style": "미안해하며 재검을 못 받은 이야기를 물어야만 꺼낸다"
       },
       "peds": {
+        "age": "세 돌 지나고 두 달쯤 됨(38개월)",
         "birth": "재태 38주, 출생체중 3.0 kg, 자연분만. 신생아 중환자실 입원력 없음",
         "newbornHearing": "신생아 청력선별검사에서 {{ear}}쪽 재검 판정을 받았으나 재검사를 받지 않음",
         "feeding": "수유·이유식 모두 정상. 씹고 삼키는 데 문제 없음",
@@ -201,7 +203,7 @@
       "variations": {
         "fhChart": ["청력 손실 가족력 없음", "외가 쪽 보청기 사용자 있음"],
         "onsetMonths": [15, 18, 20], "severity": [4, 5, 6],
-        "height": [94, 96, 98], "weight": [14, 15, 16], "headCirc": [49, 50, 51],
+        "height": [94, 96, 98], "weight": [14, 15, 16], "headCirc": [{"text": "49.5", "sexOnly": "male"}, {"text": "50", "sexOnly": "male"}, {"text": "48.5", "sexOnly": "female"}, {"text": "49", "sexOnly": "female"}],
         "ear": ["오른", "왼"], "otitisCount": [3, 4, 5],
         "fhx": ["없어요.", "친정 쪽에 보청기 쓰시는 분이 계세요."]
       },
@@ -236,6 +238,7 @@
         "style": "처음에는 {{denialPhrase}}며 축소해 말하다가 구체적으로 물으면 인정한다"
       },
       "peds": {
+        "age": "세 돌 지나고 두 달쯤 됨(38개월)",
         "birth": "재태 40주, 출생체중 3.4 kg, 자연분만. 신생아기 문제 없었음",
         "newbornHearing": "신생아 청력선별검사 양쪽 모두 통과",
         "feeding": "수유는 정상이었으나 현재 편식이 매우 심해 흰밥과 몇 가지 음식만 먹음",
@@ -300,7 +303,7 @@
       "variations": {
         "fhChart": ["자폐 가족력 없음", "남편 사촌의 아이가 비슷한 증상"],
         "onsetMonths": [18, 20, 24], "regressionMonths": [16, 18], "severity": [5, 6, 7],
-        "height": [96, 98, 100], "weight": [14, 15, 16], "headCirc": [50, 51, 52],
+        "height": [96, 98, 100], "weight": [14, 15, 16], "headCirc": [{"text": "50.5", "sexOnly": "male"}, {"text": "51", "sexOnly": "male"}, {"text": "49.5", "sexOnly": "female"}, {"text": "50", "sexOnly": "female"}],
         "fhx": ["없어요.", "남편 사촌 아이가 비슷하다고 들은 적 있어요."],
         "denialPhrase": [
           {"text": "'남자애라 늦는 것 같다'", "sexOnly": "male"},
@@ -338,11 +341,12 @@
         "style": "미숙아로 태어난 것을 자책하며 눈물을 보일 수 있다. 위로가 필요하다"
       },
       "peds": {
+        "age": "지금 생후 18개월. 두 달 반쯤 일찍 태어나 예정일로 치면 15개월 반쯤",
         "birth": "재태 {{gestWeeks}}주, 출생체중 {{birthWeight}} kg, 응급 제왕절개. 신생아 중환자실 {{nicuWeeks}}주 입원, 인공호흡기 치료와 뇌실내출혈 진단",
         "newbornHearing": "신생아 청력선별검사 양쪽 통과(중환자실 퇴원 전 시행)",
         "feeding": "초기에는 관으로 먹였고 지금은 젖병과 이유식을 먹으나 사레가 가끔 들림",
         "milestones": "목 가누기 6개월, 뒤집기 9개월, 혼자 앉기 12개월(교정연령 기준으로도 늦음), 아직 붙잡고 서지 못함. 옹알이는 하고 '엄마' 소리는 냄",
-        "immunization": "국가예방접종 일정대로 완료(교정연령 고려해 접종)",
+        "immunization": "국가예방접종 일정대로 모두 완료(교정나이가 아니라 태어난 날 기준으로 맞음)",
         "parentalHeight": "아버지 173 cm, 어머니 159 cm"
       },
       "hpi": {
@@ -400,7 +404,7 @@
       "variations": {
         "onsetMonths": [8, 10, 12], "severity": [5, 6, 7],
         "gestWeeks": [28, 29, 30], "birthWeight": [1.1, 1.2, 1.4], "nicuWeeks": [8, 10, 12],
-        "height": [78, 79, 80], "weight": [9.6, 10.0, 10.4], "headCirc": [46, 46.5, 47]
+        "height": [{"text": "79", "sexOnly": "male"}, {"text": "80", "sexOnly": "male"}, {"text": "77.5", "sexOnly": "female"}, {"text": "78.5", "sexOnly": "female"}], "weight": [9.6, 10.0, 10.4], "headCirc": [{"text": "46", "sexOnly": "male"}, {"text": "46.5", "sexOnly": "male"}, {"text": "44.5", "sexOnly": "female"}, {"text": "45", "sexOnly": "female"}]
       },
       "disclosure": {
         "spontaneous": ["아이가 아직 혼자 서지 못한다는 것"],
@@ -498,7 +502,7 @@
       "variations": {
         "fhChart": ["외삼촌이 어릴 때 보행 이상으로 일찍 사망", "유사 질환 가족력 없음"],
         "onsetMonths": [6, 12], "severity": [4, 5, 6],
-        "walkMonths": [16, 18, 19],
+        "walkMonths": [18, 19, 20],
         "height": [106, 107, 109], "weight": [18, 19, 20],
         "fhx": ["친정 남동생이 어릴 때 비슷하게 걷다가 일찍 세상을 떠났다고 들었어요.", "가족 중에 그런 사람은 없어요."]
       },

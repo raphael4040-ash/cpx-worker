@@ -63,6 +63,16 @@ async function readInt(kv, key) {
 export async function windowValues(kv, now = Date.now()) {
   const keys = windowKeys(now);
   const cur = keys[keys.length - 1];
+  // 지난 칸은 한 번에 읽어 둔다 — 하나씩 읽으면 한 턴에 D1 쿼리가 서른 개를 넘어, 무료 D1 의 실행당 50개에 가까웠다.
+  const stale = keys.filter((k) => k !== cur && !(pastCache.has(k) && now - pastCache.get(k).at < PAST_CACHE_MS));
+  if (stale.length > 1 && kv.entries) {
+    try {
+      const got = new Map(await kv.entries({ from: stale[0], to: stale[stale.length - 1] }));
+      for (const k of stale) pastCache.set(k, { v: parseInt(got.get(k) || "0", 10) || 0, at: now });
+    } catch {
+      /* 아래에서 하나씩 읽는다 */
+    }
+  }
   return Promise.all(
     keys.map(async (k) => {
       let v;

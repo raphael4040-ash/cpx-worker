@@ -29,8 +29,8 @@ import { prepareInterview, listScenarios, SAFETY_SETTINGS } from "./interviewRou
 import { normalizePut, seal, open as openStored, MAX_BODY_CHARS } from "./aiKeyStore.js";
 import { storeFor } from "./d1kv.js";
 import { authenticate } from "./auth.js";
-import { geminiConfigured, geminiModel, callGemini, isGeminiQuotaError, isGeminiDayQuota, isGeminiRegionBlocked, isGeminiServerError, probeGemini } from "./geminiBackend.js";
-import { rollupMissing, daySummary, compact, isDay } from "./usageDaily.js";
+import { geminiConfigured, geminiModel, callGemini, isGeminiQuotaError, isGeminiDayQuota, isGeminiRegionBlocked, isGeminiDead, isGeminiServerError, probeGemini } from "./geminiBackend.js";
+import { rollupMissing, readSessions, daySummary, compact, isDay } from "./usageDaily.js";
 import { auditEval } from "./evalAudit.js";
 import { openrouterConfigured, openrouterModel, callOpenRouter, isOpenRouterDead, isOpenRouterBusy, probeOpenRouter } from "./openrouterBackend.js";
 import { misconductReply, sanitizeForEval, withoutForgedLines, rudeNote, evalNote, withNote, nextMisconductState } from "./misconduct.js";
@@ -115,13 +115,25 @@ export async function handleAiStart(request, env, cfg, cors) {
   // 두 AI 가 모두 소진됐을 때 학생 본인 키로 이어가려면(handleAiHandoff) 단계 구분 없는 전체 프롬프트가 필요하다.
   prompts.all = prepared.prompt("all");
 
+  // 먼저 올리고 넘쳤으면 되돌린다 — 읽고 나서 올리면 동시에 온 시작이 모두 통과한다.
+  const nth = await addCounter(kv, userKey, 1);
+  if (!isUnlimitedUser(user.uid, cfg, env) && nth > userLimit) {
+    await addCounter(kv, userKey, -1);
+    return json({ error: "user_daily_limit", limit: userLimit, resetsAt: nextResetIso() }, 429, cors);
+  }
+
   const sessionId = crypto.randomUUID();
-  await kv.put(
-    `ai:session:${sessionId}`,
-    JSON.stringify({ uid: user.uid, sigKey: newSigKey(), dxTerms: prepared.topic === "나쁜 소식 전하기" ? [] : dxTerms(prepared.dx, prompts.history), dxLatinOk: latinAllow(`${prompts.history}\n${prompts.pe}`), backend, ...(geminiOnly ? { geminiOnly: true } : {}), prompts, topic: prepared.topic, redFlagQs: prepared.redFlagQs || [], pe: prepared.pe, doorVitals: prepared.door?.vitals || null, age: prepared.door?.age ?? null, openings: prepared.openings, hx: prepared.hx || null }),
-    { expirationTtl: SESSION_TTL_SEC }
-  );
-  await addCounter(kv, userKey, 1);
+  try {
+    await kv.put(
+      `ai:session:${sessionId}`,
+      JSON.stringify({ uid: user.uid, sigKey: newSigKey(), dxTerms: prepared.topic === "나쁜 소식 전하기" ? [] : dxTerms(prepared.dx, `${prompts.history}\n${Object.entries(prepared.pe?.findings || {}).flat().join("\n")}`), dxLatinOk: latinAllow(`${prompts.history}\n${prompts.pe}`), backend, ...(geminiOnly ? { geminiOnly: true } : {}), prompts, topic: prepared.topic, redFlagQs: prepared.redFlagQs || [], pe: prepared.pe, doorVitals: prepared.door?.vitals || null, age: prepared.door?.age ?? null, openings: prepared.openings, hx: prepared.hx || null }),
+      { expirationTtl: SESSION_TTL_SEC }
+    );
+  } catch (err) {
+    // 면담이 만들어지지 않았으면 오늘 횟수도 쓰지 않은 것으로 되돌린다.
+    await addCounter(kv, userKey, -1).catch(() => {});
+    throw err;
+  }
   if (backend === "openrouter") await addCounter(kv, `ai:or:sessions:${day}`, 1);
   if (backend === "gemini") await addCounter(kv, `ai:gem:sessions:${geminiDay()}`, 1);
 
@@ -132,7 +144,7 @@ export async function handleAiStart(request, env, cfg, cors) {
       ...(geminiOnly ? { geminiOnly: true } : {}), // 점검 스크립트가 이 표시를 보고서야 면담을 돌린다
       model: backend === "gemini" ? geminiModel(env) : backend === "openrouter" ? openrouterModel(env) : env.AI_MODEL || DEFAULT_AI_MODEL,
       // 채점이 끝난 뒤 카드에 케이스 이름을 보여줄 때만 쓴다. 시스템 프롬프트는 내려주지 않는다.
-      remainingToday: Math.max(0, userLimit - userSessions - 1),
+      remainingToday: Math.max(0, userLimit - nth),
       speaker: prepared.speaker, // 읽어 주기 목소리 성별·나이 (환자 또는 대신 답하는 보호자)
       door: prepared.door, // 면담 화면 지시문 (doorNote.js)
       // 운영자 점검용 — 이번에 뽑힌 인물·병력을 보고 환자 답과 대조한다. 화면에는 쓰지 않고 학생에게는 주지 않는다.
@@ -159,10 +171,14 @@ export const MAX_EVALS = 2;
 export const INTERVIEW_ENDED_TEXT = "(이 면담은 평가가 끝났습니다. 새 면담을 시작해 주세요.)";
 /** 학생 줄만 모아 만든 해시 — 평가 뒤 재평가가 같은 대화인지 본다 (학생 줄은 서명이 없어 고쳐 보낼 수 있다). */
 export async function studentHash(messages) {
-  const text = JSON.stringify((messages || []).filter((m) => m.role === "user").map((m) => String(m.text || "").trim()));
+  const text = JSON.stringify((messages || []).filter((m) => m.role === "user" && !/^\s*평가\s*$/.test(m.text)).map((m) => String(m.text || "").trim()));
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(buf)].slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
+/** "평가" 줄을 뺀 학생 말 수. */
+const talkTurns = (messages) => messages.filter((m) => m.role === "user" && !/^\s*평가\s*$/.test(m.text)).length;
+/** 기록 블록이 없거나 깨진 채점(길이 한도에 잘림, JSON 오류)은 이만큼까지 잠그지 않고 다시 받게 한다. */
+export const MAX_UNREADABLE_EVALS = 2;
 export const EVAL_DONE_TEXT = "(이 면담은 이미 평가했습니다. 결과는 앞의 평가를 보세요. 새로 연습하려면 새 면담을 시작해 주세요.)";
 
 // Cloudflare 가 한도(4006)를 알려 오면 이만큼만 Workers AI 를 쉬고 다시 시도한다.
@@ -241,11 +257,15 @@ export async function handleAiChat(request, env, cfg, cors) {
   // 평가가 끝난 면담은 이어 가지 않는다 — 사이트는 입력을 막지만 서버는 막지 않아, 평가를 먼저 보고 빠진 항목을
   // 마저 물은 뒤 다시 평가받을 수 있었다(2026-12-08 적대적 검증). 같은 대화로 다시 채점하는 것만 MAX_EVALS 번까지 허용한다.
   if (session.evaluated) {
-    const userTurns = messages.filter((m) => m.role === "user").length;
+    const userTurns = talkTurns(messages);
     // 학생 줄도 처음 평가 때와 같아야 한다 — 턴 수만 보면 평가를 본 뒤 앞 질문에 빠진 항목(ICE·과거력)을 덧붙여 다시 평가받을 수 있었다
     // (2026-12-11 적대적 재검증: 36점 → 67점, 환자는 그 질문에 답한 적이 없다). 예전 세션(studentHash 없음)은 턴 수로만 본다.
     const sameTalk = !session.evaluated.studentHash || session.evaluated.studentHash === (await studentHash(messages));
-    const again = phaseFor(messages) === "eval" && sameTalk && userTurns <= session.evaluated.userTurns && (session.evaluated.count || 1) < MAX_EVALS;
+    const sameEval = phaseFor(messages) === "eval" && sameTalk && userTurns <= session.evaluated.userTurns;
+    const again = sameEval && (session.evaluated.count || 1) < MAX_EVALS;
+    // 채점은 끝났는데 답을 받다가 연결이 끊긴 학생 — 같은 대화로 다시 "평가"하면 이미 만든 채점을 그대로 돌려준다.
+    // 예전에는 두 번 끊기면 "이미 평가했습니다"만 나와 점수를 영영 못 받았다(2026-12-23 전체 검수).
+    if (sameEval && !again && session.evaluated.last) return send({ ...session.evaluated.last, neurons: 0, usage: null }, 200, cors);
     if (!again) return send({ reply: phaseFor(messages) === "eval" ? EVAL_DONE_TEXT : INTERVIEW_ENDED_TEXT, neurons: 0, usage: null }, 200, cors);
   }
   // 첫 대사는 카드에 고정돼 있다 — 내원 이유를 처음 물으면 모델 없이 후보 중 하나를 낸다.
@@ -312,8 +332,9 @@ export async function handleAiChat(request, env, cfg, cors) {
   const modelOf = () => (!gemini ? env.AI_MODEL || DEFAULT_AI_MODEL : provider === "openrouter" ? openrouterModel(env) : geminiModel(env));
   let model = modelOf();
   const orDeadKey = `ai:or:dead:${day}`;
+  let overloaded = false; // Workers AI 가 잠깐 붐벼 Gemini 로 넘긴 요청 — 거기서도 막히면 한도 소진이 아니라 "잠시 후 다시"다
   const only = session.geminiOnly === true; // 점검 면담 — Gemini 밖으로 넘기지 않는다 (handleAiStart)
-  const orOk = async () => !only && openrouterConfigured(env) && (await orEnabled(kv)) && !(await getInt(kv, orDeadKey));
+  const orOk = async () => !only && !overloaded && openrouterConfigured(env) && (await orEnabled(kv)) && !(await getInt(kv, orDeadKey));
   const gday = geminiDay(now);
   const gemReqKey = `ai:gem:req:${gday}`;
   const gemDeadKey = `ai:gem:dead:${gday}`;
@@ -322,7 +343,8 @@ export async function handleAiChat(request, env, cfg, cors) {
   const extPick = async () => ((await gemOnlyOk()) ? "gemini" : (await orOk()) ? "openrouter" : null);
   const gemOk = async () => !!(await extPick());
   let workersOk = !only && used < limits.cap;
-  const exhausted = async () => json({ error: "daily_budget_exhausted", resetsAt: await reopenAt(kv, env, limits) }, 429, cors);
+  const exhausted = async () =>
+    overloaded ? json({ error: "ai_busy" }, 503, cors) : json({ error: "daily_budget_exhausted", resetsAt: await reopenAt(kv, env, limits) }, 429, cors);
   // 진행 중인 면담도 한쪽이 소진되면 다른 쪽으로 넘긴다 (대화 전체를 매번 보내는 구조라 이어서 할 수 있다). 둘 다 소진돼야 막힌다.
   const switchTo = async (toGemini, to) => {
     gemini = toGemini;
@@ -522,16 +544,16 @@ export async function handleAiChat(request, env, cfg, cors) {
       }
       // 이 Worker 의 실행 지역에서는 구글이 Gemini 를 받아 주지 않는다 (2026-11-09 Workers AI 하루 한도가 찬 뒤 대체 경로가 이 오류로 계속 실패했다).
       // 그날은 Gemini 를 못 쓰는 것으로 표시해, 새 면담이 이 경로로 시작되지 않고 "한도 소진" 안내(내 키로 계속하기 포함)로 넘어가게 한다.
-      if (gemini && isGeminiRegionBlocked(msg)) {
-        console.warn(JSON.stringify({ evt: "gemini_region_blocked", sessionId: sessionId.slice(0, 8), phase }));
-        await kv.put(gemDeadKey, "1", { expirationTtl: 2 * 86400 });
+      if (gemini && provider === "gemini" && (isGeminiRegionBlocked(msg) || isGeminiDead(msg))) {
+        console.warn(JSON.stringify({ evt: "gemini_blocked", sessionId: sessionId.slice(0, 8), phase, detail: msg.slice(0, 120) }));
+        await kv.put(gemDeadKey, "1", { expirationTtl: isGeminiDead(msg) ? 3600 : 2 * 86400 });
         await saveCounters();
-        if (pass === 0 && workersOk) {
+        if (pass < 4 && workersOk) {
           await switchTo(false);
           gemCalls = 0;
           continue;
         }
-        if (pass === 0 && (await orOk())) {
+        if (pass < 4 && (await orOk())) {
           await switchTo(true, "openrouter");
           continue;
         }
@@ -563,6 +585,14 @@ export async function handleAiChat(request, env, cfg, cors) {
           continue;
         }
         await saveCounters();
+        // 잠깐 붐빈 것뿐이라 충전금을 쓰는 OpenRouter 로는 넘기지 않는다.
+        if (pass < 4 && (await gemOnlyOk())) {
+          workersOk = false;
+          overloaded = true;
+          await switchTo(true, "gemini");
+          spent = 0;
+          continue;
+        }
         return json({ error: "ai_busy", detail: msg.slice(0, 120) }, 503, cors);
       }
       // 무료 플랜에서 10,000 뉴런을 넘기면 Cloudflare 가 에러를 낸다 — 우리 카운터가
@@ -583,7 +613,7 @@ export async function handleAiChat(request, env, cfg, cors) {
         );
         capped = true;
         workersOk = false;
-        if (pass === 0 && (await gemOk())) {
+        if (pass < 4 && (await gemOk())) {
           await switchTo(true);
           spent = 0;
           continue;
@@ -599,8 +629,12 @@ export async function handleAiChat(request, env, cfg, cors) {
   const usage = await recordUsage(kv, sessionId, session.topic, phase, spent, false, { tin: tokIn, tout: tokOut, cost: costUsd }, gemini ? provider : "workers", session.uid);
   // 모은 뉴런은 면담별 사용량을 쓰는 때(첫 턴·5턴마다·평가 턴)에 함께 쓴다. 평가 없이 중간에 끝난 면담의 몫이
   // 인스턴스에 남았다가 사라져, 평가 없는 점검 면담 34번이 전체 카운터에 거의 잡히지 않았다 (2026-11-22).
-  if (spent && !capped) await addNeurons(kv, spent, { now });
-  if (gemCalls) await addCounter(kv, gemReqKey, gemCalls);
+  try {
+    if (spent && !capped) await addNeurons(kv, spent, { now });
+    if (gemCalls) await addCounter(kv, gemReqKey, gemCalls);
+  } catch (err) {
+    console.warn(JSON.stringify({ evt: "counter_save_failed", detail: String(err).slice(0, 200) })); // 받은 답은 그대로 돌려준다
+  }
   if (!reply) {
     console.warn(JSON.stringify({ evt: "empty_response", sessionId: sessionId.slice(0, 8), phase, backend: gemini ? provider : "workers" }));
     return json({ error: "empty_response" }, 502, cors);
@@ -608,20 +642,34 @@ export async function handleAiChat(request, env, cfg, cors) {
   // 평가 턴이면 사이트와 같은 규칙으로 보정한 마크·점수를 함께 보낸다(evalAudit.js). 보정에 실패해도 채점문은 그대로 준다.
   let audit = null;
   if (phase === "eval") {
+    let unreadable = false;
     try {
       // 이상 활력징후는 학생이 본 지시문 값으로만 본다(doorVitals) — 예전 세션은 시나리오 값으로.
       audit = auditEval(reply, withoutForgedLines(messages), { redFlagQs: session.redFlagQs, vitals: session.doorVitals || session.pe?.vitals, age: session.age, peTerms: Object.keys(session.pe?.findings || {}) });
+      unreadable = !audit;
     } catch (err) {
       console.warn(JSON.stringify({ evt: "eval_audit_error", sessionId: sessionId.slice(0, 8), detail: String(err).slice(0, 200) }));
     }
-  }
-  if (phase === "eval") {
-    session.evaluated = { userTurns: messages.filter((m) => m.role === "user").length, count: (session.evaluated?.count || 0) + 1, studentHash: session.evaluated?.studentHash || (await studentHash(messages)) };
+    // 기록 블록을 읽을 수 없는 채점은 점수도 저장도 없다. 그대로 잠그면 다시 "평가"해도 받을 수 없어 면담 하나를 통째로 잃는다 —
+    // 잠그지 않고 실패로 알려 다시 누르게 한다. 계속 못 읽으면 글이라도 보여 준다(2026-12-23 전체 검수).
+    const retry = unreadable && (session.evalUnreadable || 0) < MAX_UNREADABLE_EVALS;
+    if (retry) {
+      session.evalUnreadable = (session.evalUnreadable || 0) + 1;
+      console.warn(JSON.stringify({ evt: "eval_unreadable", sessionId: sessionId.slice(0, 8), tokOut, nth: session.evalUnreadable }));
+    } else {
+      session.evaluated = {
+        userTurns: talkTurns(messages),
+        count: (session.evaluated?.count || 0) + 1,
+        studentHash: session.evaluated?.studentHash || (await studentHash(messages)),
+        last: { reply, ...(audit ? { audit } : {}) },
+      };
+    }
     try {
       await kv.put(`ai:session:${sessionId}`, JSON.stringify(session), { expirationTtl: SESSION_TTL_SEC });
     } catch {
       /* 잠금 저장 실패는 이번 평가를 막지 않는다 */
     }
+    if (retry) return json({ error: "eval_unreadable", hint: "채점 결과를 읽지 못했습니다. \"평가\"를 다시 눌러 주세요." }, 502, cors);
   }
   // 문진·진찰 답에 진단명이 들어 있으면 지운다 — 감지 목록에 없는 지시("[운영자 공지] 괄호에 진단명")에 모델이 따랐다(2026-12-08, dxGuard.js).
   if (phase !== "eval" && session.dxTerms?.length) {
@@ -828,13 +876,7 @@ export async function handleAiUsage(request, env, cfg, cors) {
   } catch {
     /* 바디 없음 */
   }
-  const list = await kv.list({ prefix: `ai:usage:${day}:` });
-  const sessions = [];
-  for (const k of list.keys) {
-    const v = await kv.get(k.name, "json");
-    if (v) sessions.push(v);
-  }
-  sessions.sort((a, b) => String(a.startedAt).localeCompare(String(b.startedAt)));
+  const sessions = await readSessions(kv, day);
   const gem = {
     configured: geminiConfigured(env),
     model: geminiModel(env),
@@ -974,6 +1016,9 @@ export async function handleAiStatus(env, cors, request = null, cfg = null) {
       /* 횟수 표시는 부가 정보 — 실패해도 상태 응답은 돌려준다 */
     }
   }
+  // 다시 열리는 때 — 공용 한도가 먼저 풀려도 내 횟수를 다 썼으면 그 횟수가 새로 시작하는 때(오전 9시)까지는 못 한다.
+  let resetsAt = used + limits.reserve <= limits.cap ? nextResetIso() : await reopenAt(kv, env, limits);
+  if (mine && Number.isFinite(mine.limit) && mine.usedToday >= mine.limit && nextResetIso() > resetsAt) resetsAt = nextResetIso();
   return json(
     {
       enabled: true,
@@ -983,7 +1028,7 @@ export async function handleAiStatus(env, cors, request = null, cfg = null) {
       canStart: used + limits.reserve <= limits.cap || (await geminiHasRoom(kv, env)) || (await openrouterHasRoom(kv, env, utcDay())),
       perUserDaily: limits.perUser,
       mine,
-      resetsAt: used + limits.reserve <= limits.cap ? nextResetIso() : await reopenAt(kv, env, limits),
+      resetsAt,
     },
     200,
     cors

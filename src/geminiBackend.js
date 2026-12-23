@@ -73,7 +73,7 @@ export async function callGemini(env, { system, msgs, maxTokens, temperature }, 
     }
     // 429 는 분당(잠깐 기다리면 풀림)과 하루(그날은 끝) 두 종류다. 구글은 어느 쪽인지 quotaId 에 "PerDay" 로 알려 준다.
     const tag = res.status === 429 && /PerDay/i.test(`${detail} ${raw}`) ? "_day" : "";
-    throw new Error(`gemini_${res.status}${tag}: ${String(detail).replace(/key=[^\s&]+/g, "key=***").slice(0, 200)}`);
+    throw new Error(`gemini_${res.status}${tag}: ${String(detail).replace(/key=[^\s&]+/g, "key=***").replace(/AIza[\w-]{10,}/g, "AIza***").slice(0, 200)}`);
   }
   return fromGeminiResponse(await res.json());
 }
@@ -87,6 +87,10 @@ export function isGeminiQuotaError(msg) {
  * 이 Worker 가 도는 지역에서는 Gemini API 를 쓸 수 없다는 구글의 거절 ("gemini_400: User location is not supported …").
  * 키나 한도 문제가 아니라 그날 계속 실패하므로 한도 소진과 같이 "Gemini 는 오늘 못 쓴다"로 취급한다 (aiRoutes.js).
  */
+export function isGeminiDead(msg) {
+  return /^gemini_(401|403|404)\b|^gemini_400\b.*API key/i.test(String(msg));
+}
+
 export function isGeminiRegionBlocked(msg) {
   return /^gemini_400\b.*location is not supported/i.test(String(msg));
 }

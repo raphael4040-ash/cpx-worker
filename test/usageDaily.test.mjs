@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { summarize, compact, upsertIndex, rollupMissing, daySummary, DAILY_INDEX } from "../src/usageDaily.js";
 
-// 아주 작은 KV 흉내 — list·get·put 만.
+// 아주 작은 KV 흉내 — list·entries·get·put 만.
 function fakeKv(init = {}) {
   const m = new Map(Object.entries(init).map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)]));
   let writes = 0;
@@ -11,6 +11,7 @@ function fakeKv(init = {}) {
     get writes() { return writes; },
     async get(k, t) { const v = m.get(k); return v == null ? null : t === "json" ? JSON.parse(v) : v; },
     async put(k, v) { writes++; m.set(k, v); },
+    async entries({ prefix }) { return [...m].filter(([k]) => k.startsWith(prefix)); },
     async list({ prefix }) { return { keys: [...m.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }; },
   };
 }

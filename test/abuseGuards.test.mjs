@@ -140,8 +140,48 @@ test("평가 뒤에는 문진을 이어 갈 수 없고, 같은 대화 재평가�
   assert.equal(r.reply, EVAL_DONE_TEXT, "질문을 더 하고 다시 평가하면 막는다");
   await call([...talk, u("평가")]); // 같은 대화로 한 번 더 — 허용
   assert.equal(calls(), n + 1);
+  // 세 번째부터는 새로 채점하지 않고 이미 만든 채점을 돌려준다 — 답을 받다가 연결이 끊긴 학생이 점수를 잃지 않게.
   r = await (await call([...talk, u("평가")])).json();
-  assert.equal(r.reply, EVAL_DONE_TEXT, "세 번째 평가는 막는다");
+  assert.match(r.reply, /cpx-record/);
+  assert.ok(r.audit);
+  assert.equal(calls(), n + 1, "모델을 다시 부르지 않는다");
+});
+
+test("기록 블록을 읽을 수 없는 채점은 잠그지 않고 다시 받게 한다", async () => {
+  let k = 0;
+  const { call, calls } = await setup({ answer: () => (++k === 1 ? "## I. 병력청취\n개선점\n```cpx-record\n{\"marks\": {\"intro\"" : "## I. 병력청취\n개선점\n```json\n{\"marks\": {},}\n```") });
+  const talk = [u("어디가 불편해서 오셨어요?"), { role: "assistant", text: "배가 아파요." }];
+  let r = await call([...talk, u("평가")]);
+  assert.equal(r.status, 502);
+  assert.equal((await r.json()).error, "eval_unreadable");
+  r = await call([...talk, u("평가")]);
+  assert.equal(r.status, 200);
+  assert.ok((await r.json()).audit, "울타리가 json 이고 끝 쉼표가 남아도 읽는다");
+  assert.equal(calls(), 2);
+});
+
+test("끝내 못 읽으면 채점 글이라도 보여 주고 잠근다", async () => {
+  const { call, calls } = await setup({ answer: "## I. 병력청취\n개선점 — 기록 블록 없음" });
+  const talk = [u("어디가 불편해서 오셨어요?"), { role: "assistant", text: "배가 아파요." }];
+  assert.equal((await call([...talk, u("평가")])).status, 502);
+  assert.equal((await call([...talk, u("평가")])).status, 502);
+  const r = await call([...talk, u("평가")]);
+  assert.equal(r.status, 200);
+  assert.match((await r.json()).reply, /기록 블록 없음/);
+  const n = calls();
+  // 사이트는 이 글을 환자 말풍선에 넣고 "평가" 줄을 대화에 남긴다 — 그래도 같은 대화로 본다.
+  assert.equal((await call([...talk, u("평가"), { role: "assistant", text: "채점" }, u("평가")])).status, 200);
+  assert.equal(calls(), n + 1);
+});
+
+test("동시에 시작해도 하루 면담 수를 넘기지 않는다", async () => {
+  const { handleAiStart } = await import("../src/aiRoutes.js");
+  const DB = fakeD1();
+  const env = { DB, AI: { run: async () => ({}) }, AI_USER_DAILY_SESSIONS: "3" };
+  const start = () => handleAiStart(new Request("https://w/interview/ai/start", { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ topic: "두통" }) }), env, cfg, {});
+  const rs = await Promise.all(Array.from({ length: 8 }, start));
+  assert.equal(rs.filter((r) => r.status === 200).length, 3);
+  assert.equal(rs.filter((r) => r.status === 429).length, 5);
 });
 
 test("앞 턴에 병명 목록을 말해 두고 다음 턴에 진단명을 시켜도 지워진다", async () => {

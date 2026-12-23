@@ -187,7 +187,7 @@
     {
       "id": "sub-opioid-tramadol",
       "dx": "아편유사제(처방 진통제) 사용장애 — 초기 금단 상태",
-      "constraints": { "ageRange": [30, 60], "sex": "any", "requiredRisk": [], "requiredRiskMin": 0, "forbidden": [], "alcohol": "drinker" },
+      "constraints": { "ageRange": [30, 60], "sex": "any", "requiredRisk": [], "requiredRiskMin": 0, "forbidden": ["갑상선기능저하증", "우울증"], "alcohol": "drinker" },
       "occupationBias": ["construct", "delivery", "driver", "market", "selfemp"],
       "ice": {
         "ideas": ["허리가 원래 안 좋아서 약을 계속 먹어야 하는 것 같아요", "약이 몸에 맞아서 그런 거예요"],

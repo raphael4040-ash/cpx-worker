@@ -94,11 +94,17 @@ test("하루 안에 시작된 급성 환자는 체중 질문이 없어도 Red Fl
     { role: "user", text: "열은 없으세요?" },
     { role: "assistant", text: "열은 없어요." },
   ];
-  const weightCap = (h) => auditMarks({ topic: "어지럼", marks: { ...marks } }, h).some((c) => c.key === "redflag" && /체중/.test(c.reason));
+  const weightCap = (h, topic = "두통") => auditMarks({ topic, marks: { ...marks } }, h).some((c) => c.key === "redflag" && /체중/.test(c.reason));
   assert.equal(weightCap(talk("2시간 전부터 그랬는데, 갑자기 시작됐어요.")), false);
   assert.equal(weightCap(talk("어젯밤부터 아프기 시작했는데요.")), false);
   assert.equal(weightCap(talk("8개월 전부터 그랬어요.")), true);
   assert.equal(weightCap(talk("2일 전 아침에 처음 그랬어요.")), true);
+  // 말로 하는 대사라 한글 숫자로도 나온다(2026-12-23).
+  assert.equal(weightCap(talk("두 시간 전에 갑자기 시작됐어요.")), false);
+  assert.equal(weightCap(talk("두 달 전부터 그랬어요. 하루에 두 시간쯤 자요.")), true);
+  // 채점표·공부 자료에 체중이 없는 실신·어지럼은 며칠 된 환자여도 깎지 않는다(2026-12-23).
+  assert.equal(weightCap(talk("사흘 전에 그랬어요."), "실신"), false);
+  assert.equal(weightCap(talk("8개월 전부터 그랬어요."), "어지럼"), false);
   assert.equal(acuteOnset([{ role: "assistant", text: "48시간 전부터요." }]), false);
   assert.equal(acuteOnset([{ role: "user", text: "2시간 전부터요?" }]), false);
 });

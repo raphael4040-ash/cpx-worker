@@ -263,7 +263,7 @@
         "전에도 눈이나 몸이 노래진 적이 있나": "처음이에요."
       },
       "pmh": "{{dmChart}}",
-      "meds": "없음",
+      "meds": "{{dmMedChart}}",
       "allergy": "없음",
       "fh": "{{fhChart}}",
       "sh": "인물 카드를 따름",
@@ -324,6 +324,7 @@
       "variations": {
         "fhChart": ["아버지 췌장암으로 사망", "특이사항 없음"],
         "dmChart": ["몇 달 전 새로 당뇨 진단(작년까지 혈당 정상)", "당뇨 없음"],
+        "dmMedChart": ["당뇨약(몇 달 전부터 복용)", "없음"],
         "onsetWeeks": [
           3,
           4,
@@ -348,7 +349,7 @@
           "가족 중에 그런 병은 없어요."
         ]
       },
-      "pairedVariations": [["fhx", "fhChart"], ["dm", "dmChart"]],
+      "pairedVariations": [["fhx", "fhChart"], ["dm", "dmChart", "dmMedChart"]],
       "disclosure": {
         "spontaneous": [
           "눈과 몸이 노랗다는 것"

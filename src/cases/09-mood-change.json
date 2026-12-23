@@ -190,7 +190,7 @@
         "alcohol": "notHeavy" },
       "occupationBias": ["housewife", "retired", "market", "farmer", "selfemp"],
       "ice": {
-        "ideas": ["그 사람을 떠나보내서 그런 것 같아요", "아직 마음 정리가 안 돼서 그런 것 같아요"],
+        "ideas": ["떠나보낸 지 얼마 안 돼서 그런 것 같아요", "아직 마음 정리가 안 돼서 그런 것 같아요"],
         "concerns": ["제가 이상해진 건 아닌가 걱정돼요", "이게 너무 오래가면 어쩌나 싶어요"],
         "expectations": ["잠이라도 좀 잘 수 있게 해주세요", "이게 정상인지 알고 싶어요"]
       },
@@ -201,7 +201,7 @@
         "character": "생각이 나면 왈칵 눈물이 쏟아지고, 그러다가도 사람 만나면 좀 괜찮아짐",
         "location": "해당 없음",
         "radiation": "해당 없음",
-        "aggravating": "유품을 보거나 밤에 혼자 있을 때, 명절이나 기일이 다가올 때",
+        "aggravating": "유품을 보거나 밤에 혼자 있을 때, 생신이나 명절이 다가올 때",
         "relieving": "자식들이 오거나 친구들과 있을 때는 웃기도 함",
         "severity": "{{severity}}/10",
         "course": "처음 2주보다는 조금씩 나아지는 편",

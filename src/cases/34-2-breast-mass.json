@@ -106,7 +106,7 @@
       "iceHint": ["cancer", "internet", "family"],
       "opening": ["가슴에 몽우리가 만져져서 왔어요.", "가슴에 멍울이 잡히고 아파서 왔어요."],
       "hpi": {
-        "onset": "{{onsetWeeks}}주 전 갑자기 생김. 그전에는 없었음",
+        "onset": "{{onsetWeeks}}주 전 갑자기 만져짐. 이렇게 뚜렷한 덩이는 처음",
         "character": "물주머니처럼 말랑하면서 탱탱하고 누르면 아픔",
         "location": "{{side}}쪽 유방 {{quadrant}}",
         "radiation": "없음",
@@ -167,7 +167,7 @@
       },
       "variations": {
         "fhChart": ["유방암·난소암 가족력 없음", "이모 유방암 수술"],
-        "onsetWeeks": [2, 3, 4], "severity": [3, 4, 5], "side": ["오른", "왼"], "massSize": [2.0, 2.5, 3.0],
+        "onsetWeeks": [8, 10, 12], "severity": [3, 4, 5], "side": ["오른", "왼"], "massSize": [2.0, 2.5, 3.0],
         "quadrant": ["상외측 사분면", "하외측 사분면"],
         "fhx": ["특별히 없어요.", "이모가 유방암 수술을 받으셨어요."],
         "mammo": [{"text": "2년 전 국가검진에서 받았고 괜찮다고 했어요.", "minAge": 42}, "한 번도 안 받아봤어요.", {"text": "작년에 받았어요.", "minAge": 41}]

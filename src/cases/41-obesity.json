@@ -177,7 +177,7 @@
         "thyroidChart": ["갑상선 진단·목 수술력 없음", "예전에 갑상선 결절 지적받음"],
         "gainMonths": [6, 8, 12], "gainKg": [7, 8, 10], "severity": [6, 7],
         "bodySize": ["키 162cm, 몸무게 72kg, 체질량지수 27.4kg/m², 허리둘레 90cm", "키 170cm, 몸무게 82kg, 체질량지수 28.4kg/m², 허리둘레 96cm", "키 156cm, 몸무게 65kg, 체질량지수 26.7kg/m², 허리둘레 86cm"],
-        "sexualSx": [{"text": "생리량이 많아지고 기간이 길어졌어요.", "sexOnly": "female"}, "성욕이 많이 떨어졌어요.", "특별한 변화는 모르겠어요."],
+        "sexualSx": [{"text": "생리량이 많아지고 기간이 길어졌어요.", "sexOnly": "female", "maxAge": 52}, "성욕이 많이 떨어졌어요.", "특별한 변화는 모르겠어요."],
         "thyroidHx": ["갑상선 문제로 진단받거나 목 수술을 한 적은 없어요.", "예전에 갑상선에 혹이 있다는 말을 들은 적은 있어요."],
         "fhx": ["어머니 갑상선 질환(약 복용)", "{{olderSis}} 갑상선기능저하증", "특이사항 없음"]
       },
@@ -267,12 +267,12 @@
         "진찰 전 동의와 설명": "키·체중·허리둘레를 재기 전에 무엇을 왜 재는지 설명하고 동의를 받는다"
       },
       "variations": {
-        "sexualChart": [{"text": "월경 불규칙과 얼굴 털 증가", "sexOnly": "female"}, "성욕 감소"],
+        "sexualChart": [{"text": "월경 불규칙과 얼굴 털 증가", "sexOnly": "female", "maxAge": 52}, "성욕 감소"],
         "steroidChart": ["스테로이드·관절 주사·한약 복용력 없음", "스테로이드 사용력 없음"],
         "gainMonths": [8, 12, 18], "gainKg": [10, 12, 15], "severity": [4, 5, 6],
         "bodySize": ["키 165cm, 몸무게 80kg, 체질량지수 29.4kg/m², 허리둘레 104cm", "키 158cm, 몸무게 72kg, 체질량지수 28.8kg/m², 허리둘레 100cm", "키 172cm, 몸무게 88kg, 체질량지수 29.7kg/m², 허리둘레 110cm"],
         "steroidHx": ["스테로이드나 관절 주사는 맞은 적 없어요. 한약도 안 먹었어요.", "따로 스테로이드를 먹거나 맞은 적은 없어요."],
-        "sexualSx": [{"text": "생리가 몇 달째 불규칙하고 얼굴에 털이 굵어졌어요.", "sexOnly": "female"}, "성욕이 많이 떨어졌어요."]
+        "sexualSx": [{"text": "생리가 몇 달째 불규칙하고 얼굴에 털이 굵어졌어요.", "sexOnly": "female", "maxAge": 52}, "성욕이 많이 떨어졌어요."]
       },
       "pairedVariations": [["sexualSx", "sexualChart"], ["steroidHx", "steroidChart"]],
       "disclosure": {

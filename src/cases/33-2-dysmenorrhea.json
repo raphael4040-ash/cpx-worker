@@ -97,7 +97,7 @@
         "pregnancyAnswer": ["임신 가능성은 없어요.", "생리를 규칙적으로 해서 임신은 아니에요."],
         "fhx": ["어머니 심한 월경통", "특이사항 없음"]
       },
-      "pairedVariations": [["sexLife", "contraception", "deepPain"]],
+      "pairedVariations": [["sexLife", "contraception", "deepPain", "papHx"]],
       "disclosure": {
         "spontaneous": ["생리할 때마다 배가 아프다는 것"],
         "onlyIfAsked": ["초경 후 몇 년 뒤부터 시작된 것", "생리 첫날에만 아픈 것", "진통제가 잘 듣는 것", "메스꺼움과 설사", "성경험 여부", "자궁경부암 검진력"]
@@ -462,11 +462,11 @@
         "gpa": ["임신한 적 없어요. (G0-P0-A0-L0)", "아이 하나 낳았어요. (G1-P1-A0-L1)", "임신한 적 없어요. (G0-P0-A0-L0)"],
         "sexLife": ["네, 성생활은 하고 있어요.", "네, 성생활은 하고 있어요.", "아직 성경험은 없어요."],
         "contraception": ["콘돔을 써요.", "콘돔을 써요.", "해당 없어요. 성경험이 없어서요."],
-        "papHx": ["한 번도 안 받아봤어요.", "작년에 받았고 정상이었어요."],
+        "papHx": [{"text": "작년에 받았고 정상이었어요.", "minAge": 21}, "한 번도 안 받아봤어요.", "한 번도 안 받아봤어요."],
         "pregnancyAnswer": ["지금 생리 중이라 임신은 아닐 거예요.", "임신 가능성은 없어요."],
         "cystHx": ["몇 년 전 초음파에서 난소에 물혹이 있다고 들었는데 그냥 지켜보자고 했어요.", "난소에 물혹이 있다는 말은 들은 적 없어요."]
       },
-      "pairedVariations": [["cystHx", "cystChart"], ["sexLife", "contraception", "gpa"]],
+      "pairedVariations": [["cystHx", "cystChart"], ["sexLife", "contraception", "gpa", "papHx"]],
       "disclosure": {
         "spontaneous": ["갑자기 한쪽 배가 심하게 아프다는 것"],
         "onlyIfAsked": ["평소 생리통과 전혀 다르다는 것", "구토와 식은땀", "정확한 발병 시각과 유발 동작", "과거 난소 물혹 진단", "임신 가능성", "일어설 때 어지러운 것"]

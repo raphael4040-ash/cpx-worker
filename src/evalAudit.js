@@ -5,16 +5,21 @@
  */
 import { auditMarks, reconcileRecord, scoreRecord } from "./shared/scoring.js";
 
-export function auditEval(reply, messages, opts = {}) {
-  const m = /```cpx-record\s*([\s\S]*?)```/.exec(String(reply || ""));
+/** 채점문 끝의 기록 블록 — 사이트 docs/evalRecord.js 의 extractRecord 와 같은 기준. 울타리가 json 이거나 끝 쉼표가 남은 것까지는 읽는다. */
+export function readRecord(reply) {
+  const m = /```(?:cpx-record|json)\s*([\s\S]*?)(?:```|$)/.exec(String(reply || ""));
   if (!m) return null;
-  let record;
   try {
-    record = JSON.parse(m[1].trim());
+    const r = JSON.parse(m[1].trim().replace(/,(\s*[}\]])/g, "$1"));
+    return r && typeof r === "object" && !Array.isArray(r) ? r : null;
   } catch {
     return null;
   }
-  if (!record || typeof record !== "object") return null;
+}
+
+export function auditEval(reply, messages, opts = {}) {
+  const record = readRecord(reply);
+  if (!record) return null;
   const history = (messages || []).map((x) => ({ role: x.role, text: String(x.text || "") }));
   const changes = badNewsMarksFromText(record, reply).concat(reconcileRecord(record, history)).concat(auditMarks(record, history, { redFlagQs: opts.redFlagQs || [], vitals: opts.vitals, age: opts.age, peTerms: opts.peTerms || [], text: reply }));
   const scored = scoreRecord(record);
