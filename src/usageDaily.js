@@ -68,15 +68,13 @@ export function upsertIndex(index, row) {
 /** 그날 남아 있는 면담 기록(최근 3일만 남는다). */
 export async function readSessions(kv, day) {
   const out = [];
-  let cursor;
-  do {
-    const page = await kv.list({ prefix: `ai:usage:${day}:`, cursor });
-    for (const k of page.keys) {
-      const v = await kv.get(k.name, "json");
-      if (v) out.push(v);
+  for (const [, v] of await kv.entries({ prefix: `ai:usage:${day}:` })) {
+    try {
+      out.push(JSON.parse(v));
+    } catch {
+      /* 깨진 행은 건너뛴다 */
     }
-    cursor = page.list_complete ? undefined : page.cursor;
-  } while (cursor);
+  }
   out.sort((a, b) => String(a.startedAt).localeCompare(String(b.startedAt)));
   return out;
 }

@@ -23,7 +23,7 @@
         "requiredRisk": [],
         "requiredRiskMin": 0,
         "forbidden": ["갑상선기능저하증"],
-        "alcohol": "notHeavy"
+        "alcohol": "social"
       },
       "occupationBias": [
         "retired",

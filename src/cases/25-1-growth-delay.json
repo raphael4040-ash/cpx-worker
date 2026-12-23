@@ -119,6 +119,7 @@
       "iceHint": ["family", "internet", "test"],
       "opening": ["애가 중학교 들어가서도 키가 안 커요.", "친구들은 다 크는데 우리 애만 그대로예요."],
       "informant": {
+        "speaksForSelf": false,
         "relation": "어머니",
         "presence": "아이는 어색해하며 뒤에 서 있고 어머니가 주로 말한다",
         "knows": [
@@ -388,7 +389,7 @@
       },
       "disclosure": {
         "spontaneous": ["딸아이 키가 작다는 것"],
-        "onlyIfAsked": ["이차성징이 전혀 없는 것", "신생아기 손발 부종", "반복된 중이염과 청력 문제", "출생력(제왕절개·저체중)", "부모 키가 평균인 것", "어머니 초경 나이"]
+        "onlyIfAsked": ["이차성징이 전혀 없는 것", "신생아기 손발 부종", "반복된 중이염과 청력 문제", "출생력(제왕절개·작게 태어남)", "부모 키가 평균인 것", "어머니 초경 나이"]
       }
     },
 
@@ -405,6 +406,7 @@
       "iceHint": ["internet", "test", "cancer"],
       "opening": ["애가 키도 안 크고 살도 빠져요.", "중학생인데 몇 년째 키가 그대로예요."],
       "informant": {
+        "speaksForSelf": false,
         "relation": "어머니",
         "presence": "아이와 함께 왔고 아이는 배가 아프다는 말을 잘 안 한다",
         "knows": [

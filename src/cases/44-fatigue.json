@@ -317,7 +317,7 @@
     {
       "id": "fat-cfs",
       "dx": "만성피로증후군",
-      "constraints": { "ageRange": [25, 48], "sex": "any", "requiredRisk": [], "requiredRiskMin": 0, "forbidden": ["갑상선기능저하증", "우울증"] },
+      "constraints": { "ageRange": [25, 48], "sex": "any", "requiredRisk": [], "requiredRiskMin": 0, "forbidden": ["갑상선기능저하증", "우울증"], "alcohol": "notHeavy" },
       "occupationBias": ["office", "teacher", "nurse", "selfemp", "parttime"],
       "ice": {
         "ideas": ["몸이 원래 약해진 것 같아요", "아직 회복이 덜 된 건가 싶어요"],

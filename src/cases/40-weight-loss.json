@@ -692,7 +692,7 @@
         ],
         "lossEvent": [
           "배우자가 세상을 떠난",
-          "일을 그만두게 된",
+          {"text": "일을 그만두게 된", "occOnly": ["retired", "jobless"]},
           {"text": "자식과 크게 다툰", "minAge": 45}
         ],
         "suicide": [

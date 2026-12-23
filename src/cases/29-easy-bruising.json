@@ -137,8 +137,8 @@
         ]
       },
       "variations": {
-        "drugChart": ["새로 시작한 약 없음", "감기 때 약국 약을 며칠 복용"],
-        "triggerChart": ["그전에 감기를 앓았음", "뚜렷한 선행 요인 없음"],
+        "drugChart": ["새로 시작한 약 없음", "감기 때 약국 약을 며칠 복용", "새로 시작한 약 없음"],
+        "triggerChart": ["그전에 감기를 앓았음", "그전에 감기를 앓았음", "뚜렷한 선행 요인 없음"],
         "onsetWeeks": [
           2,
           3,
@@ -150,15 +150,17 @@
         ],
         "trigger": [
           "그전에 감기를 앓았어요.",
+          "그전에 감기를 앓았어요.",
           "특별한 일은 없었어요."
         ],
         "menses": [{"text": "생리 양이 평소보다 훨씬 많아졌어요.", "sexOnly": "female"}, {"text": "생리는 평소와 비슷해요.", "sexOnly": "female"}, {"text": "저는 남자라서 해당이 없어요.", "sexOnly": "male"}],
         "drugHx": [
           "새로 먹기 시작한 약은 없어요.",
-          "감기 때 약국 약을 며칠 먹었어요."
+          "감기 때 약국 약을 며칠 먹었어요.",
+          "새로 먹기 시작한 약은 없어요."
         ]
       },
-      "pairedVariations": [["drugHx", "drugChart"], ["trigger", "triggerChart"]],
+      "pairedVariations": [["drugHx", "drugChart", "trigger", "triggerChart"]],
       "disclosure": {
         "spontaneous": [
           "멍이 잘 든다는 것"

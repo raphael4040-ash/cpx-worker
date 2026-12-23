@@ -48,10 +48,10 @@ export function isTrimmedFrom(text, raw) {
   // 끝에 붙은 신호어는 사이트가 지운다 — 원문에서도 떼고, 남아 있어도 되게 아래에서 선택으로 둔다.
   const parts = r.replace(/(\s*\n\s*(평가|진찰)\s*)+$/, "").split(/(\([^()]*\))/).filter((x) => x !== "");
   const body = parts
-    .map((p) => (/^\([^()]*\)$/.test(p) ? `(?:${esc(p)})?` : p.split(/\s+/).filter(Boolean).map(esc).join("\\s*")))
-    .join("\\s*");
+    .map((p) => (/^\([^()]*\)$/.test(p) ? `(?:${esc(p.replace(/\s+/g, ""))})?` : esc(p.replace(/\s+/g, ""))))
+    .join("");
   try {
-    return new RegExp(`^\\s*${body}(?:\\s*(?:평가|진찰))*\\s*$`).test(t) && t.length > 0;
+    return new RegExp(`^${body}(?:평가|진찰)*$`).test(t.replace(/\s+/g, "")) && t.length > 0;
   } catch {
     return false; // 너무 긴 원문 등 — 같은 글이 아니면 위조로 본다
   }
