@@ -2,7 +2,7 @@
  * "키 없이" 면담(aiRoutes.js)의 순수 계산 함수들. 런타임 의존(KV·AI·JSON import)이 없어서
  * test/aiLimits.test.mjs 가 그대로 import 해 검증한다.
  */
-import { examAfterConsent, EXPLAINING, isAdviceTurn, isPlanOnlyTurn, isResultTurn } from "./peMatch.js";
+import { examAfterConsent, EXPLAINING, isAdviceTurn, isPlanOnlyTurn, isResultTurn, OPEN_MOUTH } from "./peMatch.js";
 import { META_ITEM } from "./historyMatch.js";
 import { isExamStart } from "./shared/scoring.js";
 
@@ -183,15 +183,18 @@ export function isPeActionTurn(text) {
   // 환자 말이 통째로 "(환자 반응: (조금 놀라며) 담낭염요? …)"처럼 괄호에 들어갔다(2026-12-11 회귀 점검).
   if (EXPLAINING.test(t) || isPlanOnlyTurn(t)) return false;
   // 문장 끝이 아니어도 허락을 구하면 환자가 답한다 — "…괜찮으실까요? 불편하면 말씀해 주세요." (peMatch.js CONSENT_ASK 와 같은 말, 2026-12-08)
-  return PE_ACTION.test(t) && !/(될까요|괜찮으세요|괜찮을까요|\?)\s*$/.test(t) && !/(될까요|되겠습니까|괜찮으(?:시|세|실)|괜찮을까요|괜찮겠|해도\s*되|봐도\s*되|허락|동의)/.test(t);
+  return (PE_ACTION.test(t) || OPEN_MOUTH.test(t)) && !/(될까요|괜찮으세요|괜찮을까요|\?)\s*$/.test(t) && !/(될까요|되겠습니까|괜찮으(?:시|세|실)|괜찮을까요|괜찮겠|해도\s*되|봐도\s*되|허락|동의)/.test(t);
 }
 
 /**
  * 진찰 동작에 대한 답에 괄호 서술이 하나도 없으면 환자 말투로 소견을 읊은 것이다 (Gemma 가
  * "양쪽 손허리손가락 관절이 방추형으로 부어 있어요"처럼 환자가 의학 소견을 말했다).
  */
+// "(숨을 깊게 쉬며) 네."처럼 환자가 따라 하는 지문만 있고 소견이 없는 답도 마찬가지다 — 단추 없이 "가슴 앞뒤로 청진할게요"라고
+// 하자 이렇게만 답하고 폐음 소견이 안 나왔다(2026-12-26 매일 점검, 발열).
+const ACTING_ONLY = /(?:며|고|서|채|듯|듯이|하게|면서)\s*$/;
 export function missingPeNarration(reply) {
-  return !/[(（][^()（）]{2,}[)）]/.test(String(reply || ""));
+  return ![...String(reply || "").matchAll(/[(（]([^()（）]{2,})[)）]/g)].some((m) => !ACTING_ONLY.test(m[1].trim()));
 }
 
 /**
@@ -226,6 +229,8 @@ export function dropStudentEcho(reply, studentText) {
     const whole = flat(inner);
     if (whole.length >= 12 && said.includes(whole)) return "";
     if (talking && /(?:^|[:：])\s*특이\s*소견\s*없음\.?\s*$/.test(inner)) return "";
+    // "(주의사항 안내: … 주의 깊게 들으며) 네, 알겠습니다."처럼 학생 설명을 요약한 괄호도 소견이 아니다(2026-12-26 매일 점검, 두근거림).
+    if (talking && /^\s*(?:주의\s*사항|생활\s*습관|교육|치료|검사|계획)?\s*(?:안내|설명|교육)\s*[:：]/.test(inner)) return "";
     return m;
   });
   if (out === s) return s;
@@ -243,6 +248,9 @@ export function dropRoleTags(reply) {
   const wrap = /^\s*[(（]\s*(?:환자|보호자)\s*(?:반응|대답|답변|대사)\s*[:：]\s*([\s\S]*)[)）]\s*$/.exec(s);
   if (wrap) s = wrap[1];
   s = s.replace(/^\s*(?:환자|보호자)\s*(?:반응|대답|답변|대사)?\s*[:：]\s*/, "");
+  // 환자 대답을 통째로 괄호에 넣었다 — "(네, 알겠습니다.)"(2026-12-26 매일 점검, 설사). 지문으로 보이고 음성도 안 읽는다.
+  const spoken = /^\s*[(（]\s*((?:네|예|아니요|아니오)(?=[\s,.!…])[^()（）:：]*(?:요|다)[.!?…]*)\s*[)）]\s*$/.exec(s);
+  if (spoken) s = spoken[1];
   return s.replace(ROLE_TAG, "").replace(/\s{2,}/g, " ").trim();
 }
 
