@@ -35,7 +35,7 @@ import { auditEval } from "./evalAudit.js";
 import { openrouterConfigured, openrouterModel, callOpenRouter, isOpenRouterDead, isOpenRouterBusy, probeOpenRouter } from "./openrouterBackend.js";
 import { misconductReply, sanitizeForEval, withoutForgedLines, rudeNote, evalNote, withNote, nextMisconductState } from "./misconduct.js";
 import { peLocalReply, peTurnNote, orientationNote } from "./peMatch.js";
-import { sanitizeMessages, neuronsFor, tokenCounts, extractReply, withTurnReminder, phaseFor, looksLikeEvaluation, withNotYetEvalNote, FEEDBACK_SYSTEM, feedbackOnlyMessages, insertFeedback, isOpeningTurn, isGreetingTurn, GREETING_REPLIES, isPeActionTurn, missingPeNarration, withPeNarratorNote, wrapExamGuide, dropStudentEcho, dropRoleTags, dropTestResultNarration, isClosingTurn, CLOSING_REPLIES, promptPhaseFor, withTimeout, isCapacityError, parseUserLimit, validUid, MAX_USER_LIMIT, isUnlimitedUser, isTesterUser } from "./aiLimits.js";
+import { sanitizeMessages, neuronsFor, tokenCounts, extractReply, withTurnReminder, phaseFor, looksLikeEvaluation, withNotYetEvalNote, FEEDBACK_SYSTEM, feedbackOnlyMessages, insertFeedback, isOpeningTurn, isGreetingTurn, GREETING_REPLIES, isPeActionTurn, missingPeNarration, withPeNarratorNote, wrapExamGuide, dropStudentEcho, dropRoleTags, dropTestResultNarration, dropScenarioIds, isClosingTurn, CLOSING_REPLIES, promptPhaseFor, withTimeout, isCapacityError, parseUserLimit, validUid, MAX_USER_LIMIT, isUnlimitedUser, isTesterUser } from "./aiLimits.js";
 
 // 한국어 환자 연기 품질·뉴런 단가를 같이 보고 고른 기본값. wrangler.toml 의 AI_MODEL 로 바꾼다.
 const DEFAULT_AI_MODEL = "@cf/google/gemma-4-26b-a4b-it";
@@ -438,6 +438,13 @@ export async function handleAiChat(request, env, cfg, cors) {
     let result = await run(turn);
     reply = extractReply(result);
     spent += count(result?.usage, systemPrompt, turn, reply);
+    // 모델이 가끔 빈 답을 준다. 바로 502 로 끝나 학생에게 "실패"로 보였다(2026-12-27 매일 점검, 사별 환자의 치료 계획 턴). 한 번 더 부른다.
+    if (!reply) {
+      console.warn(JSON.stringify({ evt: "empty_retry", sessionId: sessionId.slice(0, 8), phase, backend: gemini ? provider : "workers" }));
+      result = await run(turn);
+      reply = extractReply(result);
+      spent += count(result?.usage, systemPrompt, turn, reply);
+    }
     // "평가" 전인데 평가문을 쓴 경우 — 학생의 요약·마무리 말에서 실제로 있었다 (기록 블록 없이,
     // 환자 말풍선 안에). 한 번은 안내를 덧붙여 다시 받고, 그래도 평가면 중립 지문으로 대신한다.
     if (phase !== "eval" && looksLikeEvaluation(reply)) {
@@ -642,6 +649,7 @@ export async function handleAiChat(request, env, cfg, cors) {
   // 평가 턴이면 사이트와 같은 규칙으로 보정한 마크·점수를 함께 보낸다(evalAudit.js). 보정에 실패해도 채점문은 그대로 준다.
   let audit = null;
   if (phase === "eval") {
+    reply = dropScenarioIds(reply, (listScenarios(session.topic) || []).map((x) => x.id));
     let unreadable = false;
     try {
       // 이상 활력징후는 학생이 본 지시문 값으로만 본다(doorVitals) — 예전 세션은 시나리오 값으로.

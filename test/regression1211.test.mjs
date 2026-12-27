@@ -75,7 +75,7 @@ test("'항목 (O): 근거' 형식에서도 대화에 없는 인용을 뺀다", (
 test("지시문: 설명 반응 예시는 학생이 그 말을 했을 때만, 코칭은 대화에 나온 것만", () => {
   const resolved = caseToPrompt(buildCase("14-headache", read("14-headache.json"), read("personas.json")));
   const p = buildSystemPrompt(resolved, { phase: "all" });
-  assert.match(p, /학생이 꺼내지 않은 입원·수술을 먼저 묻지 않는다/);
+  assert.match(p, /학생이 꺼내지 않은 병 이름·입원·수술을 먼저 말하지 않는다/);
   assert.match(p, /"계획했다·안내했다"는 학생이 대화에서 그 검사 이름을 말했을 때만/);
   assert.match(p, /학생이 이미 한 질문·검사·설명\(같은 뜻 포함\)을 다시 하라고 쓰지 않는다/);
 });

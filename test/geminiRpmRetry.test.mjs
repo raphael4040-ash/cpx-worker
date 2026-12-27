@@ -117,3 +117,21 @@ test("Workers AI 도 한도면 그때 503 ai_busy (화면이 보낸 말을 입�
   assert.equal((await res.json()).error, "ai_busy");
   assert.equal(geminiCalls, 3);
 });
+
+const EMPTY = [200, { candidates: [{ finishReason: "OTHER" }], usageMetadata: { promptTokenCount: 10 } }];
+
+test("빈 답이 오면 한 번 더 불러 답을 받고, 또 비면 502 로 알린다", async () => {
+  stubFetch([EMPTY, OK]);
+  let s = await setup();
+  let res = await handleAiChat(s.req(), s.env, cfg, {});
+  assert.equal(res.status, 200);
+  assert.match((await res.json()).reply, /아픈 사람 없어요/);
+  assert.equal(geminiCalls, 2);
+
+  geminiCalls = 0;
+  stubFetch([EMPTY]);
+  s = await setup();
+  res = await handleAiChat(s.req(), s.env, cfg, {});
+  assert.equal(res.status, 502);
+  assert.equal(geminiCalls, 2);
+});
