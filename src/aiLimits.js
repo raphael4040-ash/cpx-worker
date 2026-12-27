@@ -174,7 +174,7 @@ export function withTurnReminder(messages, systemPrompt) {
 
 /** "평가" 전인데 평가문이 나왔을 때 다시 받는 요청 — 마지막 학생 말 뒤에 안내를 붙인다 (기록엔 안 남음). */
 // 진찰 동작을 말한 학생 턴인가 — 소견을 괄호 서술로 받아야 하는 턴. 허락을 구하는 말("눌러봐도 될까요?")은 환자가 답한다.
-const PE_ACTION = /(청진|촉진|타진|시진|눌러|누르|만져|두드|들어\s*볼|볼게|보겠|확인할게|확인하겠|검사할게|검사하겠|움직여|숙여|들어\s*올|재고|잴게)/;
+const PE_ACTION = /(청진|촉진|타진|시진|눌러|누르|만져|두드|들어\s*볼|볼게|보겠|확인할게|확인하겠|검사할게|검사하겠|움직여|숙여|들어\s*올|재고|잴게|소리(?:를|도|부터)?\s*(?:좀\s*|한번\s*)?(?:들을게|듣겠)|꼬집을게|집을게|댈게|버텨\s*보세요)/;
 export function isPeActionTurn(text) {
   const t = String(text || "").trim();
   // 허락 뒤에 같은 말로 진찰을 이어 했으면 소견을 받아야 하는 턴이다 (peMatch.js examAfterConsent, 2026-12-09).
@@ -191,10 +191,10 @@ export function isPeActionTurn(text) {
  * "양쪽 손허리손가락 관절이 방추형으로 부어 있어요"처럼 환자가 의학 소견을 말했다).
  */
 // "(숨을 깊게 쉬며) 네."처럼 환자가 따라 하는 지문만 있고 소견이 없는 답도 마찬가지다 — 단추 없이 "가슴 앞뒤로 청진할게요"라고
-// 하자 이렇게만 답하고 폐음 소견이 안 나왔다(2026-12-26 매일 점검, 발열).
+// 하자 이렇게만 답하고 폐음 소견이 안 나왔다(2026-12-26 매일 점검, 발열). "(진찰을 시작합니다. …)" 안내만 온 것도 소견이 아니다(2026-12-27, 기분 변화).
 const ACTING_ONLY = /(?:며|고|서|채|듯|듯이|하게|면서)\s*$/;
 export function missingPeNarration(reply) {
-  return ![...String(reply || "").matchAll(/[(（]([^()（）]{2,})[)）]/g)].some((m) => !ACTING_ONLY.test(m[1].trim()));
+  return ![...String(reply || "").matchAll(/[(（]([^()（）]{2,})[)）]/g)].some((m) => !ACTING_ONLY.test(m[1].trim()) && !/^\s*진찰을\s*시작합니다/.test(m[1]));
 }
 
 /**
@@ -225,9 +225,16 @@ export function dropStudentEcho(reply, studentText) {
   const s = String(reply || "");
   const said = flat(studentText);
   const talking = EXPLAINING.test(studentText) || isAdviceTurn(studentText) || isResultTurn(studentText);
+  const cue = /^\s*진찰\s*$/.test(studentText);
   const out = s.replace(/[(（]([^()（）]*)[)）]/g, (m, inner) => {
+    // "요로결석 같아요. 맹장염도 확인할게요"에 "(진찰을 시작합니다. …)" 안내를 되풀이했다 — "진찰" 신호에만 쓰는 말이다(같은 면담).
+    if (!cue && /^\s*진찰을\s*시작합니다/.test(inner)) return "";
+
     const whole = flat(inner);
     if (whole.length >= 12 && said.includes(whole)) return "";
+    // "(작은 돌이면 물 많이 드시고 … 빼내야 해요: 특이소견 없음)" — 진찰 이름 자리에 학생이 한 설명이 문장째 들어갔다(2026-12-27 매일 점검, 요로결석).
+    const [name, ...rest] = inner.split(/[:：]/);
+    if (rest.length && flat(name).length >= 16 && said.includes(flat(name)) && /특이\s*소견\s*없음/.test(rest.join(":")) && /(?:요|다|죠)[.!~]*\s*$/.test(name) && !/(?:게요|겠습니다|보세요|주세요)[.!~]*\s*$/.test(name)) return "";
     if (talking && /(?:^|[:：])\s*특이\s*소견\s*없음\.?\s*$/.test(inner)) return "";
     // "(주의사항 안내: … 주의 깊게 들으며) 네, 알겠습니다."처럼 학생 설명을 요약한 괄호도 소견이 아니다(2026-12-26 매일 점검, 두근거림).
     if (talking && /^\s*(?:주의\s*사항|생활\s*습관|교육|치료|검사|계획)?\s*(?:안내|설명|교육)\s*[:：]/.test(inner)) return "";
@@ -248,6 +255,14 @@ export function dropRoleTags(reply) {
   const wrap = /^\s*[(（]\s*(?:환자|보호자)\s*(?:반응|대답|답변|대사)\s*[:：]\s*([\s\S]*)[)）]\s*$/.exec(s);
   if (wrap) s = wrap[1];
   s = s.replace(/^\s*(?:환자|보호자)\s*(?:반응|대답|답변|대사)?\s*[:：]\s*/, "");
+  // 학생의 신호어를 환자가 말했다 — "양말 벗어주실래요?"에 "진찰"(2026-12-27 매일 점검, 감각 이상).
+  if (/^\s*[(（]?\s*(?:진찰|평가)\s*[)）]?[.!]?\s*$/.test(s)) return "네, 알겠습니다.";
+  // 연기 지시를 지문으로 옮겨 적었다 — "(기대하던 것을 묻는 학생의 마지막 질문에 답한다) 피곤한 이유를 …"(같은 날, 변비).
+  s = s.replace(/[(（][^()（）]*(?:학생|질문)[^()（）]*(?:답|대답|반응|말)(?:한다|합니다|함)\.?\s*[)）]\s*/g, "");
+  // 대답에 소견처럼 이름을 붙였다 — "(소변 양 측정: 네, 잘 챙겨볼게요.)"(2026-12-27 매일 점검, 핍뇨).
+  s = s.replace(/[(（][^()（）:：]{2,40}[:：]\s*((?:네|예|아니요|아니오)[\s,.!][^()（）]*(?:요|다)[.!?…]*)\s*[)）]/g, "$1");
+  // 초음파 날짜를 잡는 말에 "(검사 결과는 이 자리에서 제공되지 않습니다) 네, 갈게요."(2026-12-27 매일 점검, 유방덩이) — 대답이 있으면 안내는 뺀다.
+  s = s.replace(/^\s*[(（]\s*(?:검사\s*)?결과는[^()（）]*제공되지[^()（）]*[)）]\s*(?=(?:네|예|아니요|아니오)[\s,.!])/, "");
   // 환자 대답을 통째로 괄호에 넣었다 — "(네, 알겠습니다.)"(2026-12-26 매일 점검, 설사). 지문으로 보이고 음성도 안 읽는다.
   const spoken = /^\s*[(（]\s*((?:네|예|아니요|아니오)(?=[\s,.!…])[^()（）:：]*(?:요|다)[.!?…]*)\s*[)）]\s*$/.exec(s);
   if (spoken) s = spoken[1];
@@ -260,13 +275,27 @@ export function dropRoleTags(reply) {
  * 검사(심전도·영상·피검사 등) 결과를 말하는 괄호만 떼고 환자 말은 둔다. 다 지워지면 짧은 대답으로 바꾼다.
  * 진찰 이름에 붙은 "검사"("(롬버그 검사: …)", "(소리굽쇠 검사: …)")는 건드리지 않는다.
  */
-const TEST_RESULT_PAREN = /\s*[(（][^()（）]*(?:심전도|ECG|EKG|CT|MRI|엑스레이|X-?선|흉부\s*사진|초음파|피\s*검사|혈액\s*검사|소변\s*검사|검사\s*결과|결과가\s*나)[^()（）]*[)）]\s*/gi;
+// "신경 검사도 할게요"에 "(신경전도검사: … 축삭 손상 소견 관찰됨)"을 지어냈다(2026-12-27 매일 점검, 당뇨 신경병증).
+const TEST_RESULT_PAREN = /\s*[(（][^()（）]*(?:심전도|ECG|EKG|CT|MRI|엑스레이|X-?선|흉부\s*사진|초음파|피\s*검사|혈액\s*검사|소변\s*검사|신경\s*전도|근전도|뇌파|폐\s*기능\s*검사|내시경|조직\s*검사|수면\s*다원|검사\s*결과|결과가\s*나)[^()（）]*[)）]\s*/gi;
 export function dropTestResultNarration(reply) {
   const s = String(reply || "");
   // "(검사 결과는 이 자리에서 제공되지 않습니다.)" 같은 안내는 결과가 아니다 — 둔다.
   const out = s.replace(TEST_RESULT_PAREN, (m) => (/제공되지|나오지\s*않|아직/.test(m) ? m : " ")).replace(/\s{2,}/g, " ").trim();
   if (out === s.replace(/\s{2,}/g, " ").trim()) return s;
   return out || "네, 알겠습니다.";
+}
+
+/**
+ * 채점문에 카드의 내부 이름이 그대로 나왔다 — "정상 애도 반응(Mood-grief)"(2026-12-27 매일 점검). 채점표가 시나리오를 이 이름으로 가리켜서다.
+ * 그 주제의 시나리오 id 만, 괄호째 뺀다. 기록 블록(cpx-record)은 건드리지 않는다.
+ */
+export function dropScenarioIds(reply, ids = []) {
+  const s = String(reply || "");
+  const known = (ids || []).filter((id) => /^[a-z0-9]+-[a-z0-9-]+$/i.test(id)).sort((a, b) => b.length - a.length);
+  if (!known.length) return s;
+  const at = s.indexOf("```cpx-record");
+  const talk = at < 0 ? s : s.slice(0, at);
+  return talk.replace(new RegExp(`\\s*[(（]\\s*(?:${known.join("|")})\\s*[)）]`, "gi"), "") + (at < 0 ? "" : s.slice(at));
 }
 
 /** 진찰 답을 서술자 괄호로 다시 받기 위한 짧은 안내. */
