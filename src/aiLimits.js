@@ -266,6 +266,8 @@ export function dropRoleTags(reply) {
   // 환자 대답을 통째로 괄호에 넣었다 — "(네, 알겠습니다.)"(2026-12-26 매일 점검, 설사). 지문으로 보이고 음성도 안 읽는다.
   const spoken = /^\s*[(（]\s*((?:네|예|아니요|아니오)(?=[\s,.!…])[^()（）:：]*(?:요|다)[.!?…]*)\s*[)）]\s*$/.exec(s);
   if (spoken) s = spoken[1];
+  // 소견 괄호를 기울임 표시로 감쌌다 — "*(시야 대면검사: 결손 없음)*"(2026-12-28 매일 점검, 성장 지연). 별표가 화면에 그대로 보인다.
+  s = s.replace(/[*_]{1,2}\s*([(（][^()（）]*[)）])\s*[*_]{1,2}/g, "$1");
   return s.replace(ROLE_TAG, "").replace(/\s{2,}/g, " ").trim();
 }
 
@@ -296,6 +298,42 @@ export function dropScenarioIds(reply, ids = []) {
   const at = s.indexOf("```cpx-record");
   const talk = at < 0 ? s : s.slice(0, at);
   return talk.replace(new RegExp(`\\s*[(（]\\s*(?:${known.join("|")})\\s*[)）]`, "gi"), "") + (at < 0 ? "" : s.slice(at));
+}
+
+// 환자가 카드의 표기를 그대로 읽었다 — "배뇨통은 없어요", "활동성 출혈은 없어요", "재태 38주에 출생체중 3.1 킬로그램"
+// (2026-12-26~28 매일 점검, 10번). 지시문(규칙 3)이 바꿔 말하라고 하지만 가끔 그대로 나와, 환자 말만 쉬운 말로 바꾼다.
+const PLAIN_TALK = [
+  ["배뇨통", "소변볼 때 통증"],
+  ["질\\s*출혈", "아래로 피 비치는 것"],
+  ["객혈", "피 섞인 가래"],
+  ["혈뇨", "피 섞인 소변"],
+  ["잔뇨감", "소변이 남은 느낌"],
+  ["활동성\\s*출혈", "피 나는 것"],
+  ["의식\\s*소실", "정신을 잃은 적"],
+  ["체중\\s*감소", "살 빠진 것"],
+  ["야간\\s*발한", "밤에 땀 나는 것"],
+];
+const JOSA = { "은": ["은", "는"], "는": ["은", "는"], "이": ["이", "가"], "가": ["이", "가"], "을": ["을", "를"], "를": ["을", "를"], "이나": ["이나", "나"], "나": ["이나", "나"], "과": ["과", "와"], "와": ["과", "와"] };
+/** 괄호 밖 환자 말에서 어려운 표기를 쉬운 말로 바꾼다. 학생이 그 말을 먼저 썼으면 그대로 둔다. */
+export function plainTalk(reply, studentText = "") {
+  const said = String(studentText || "");
+  return String(reply || "")
+    .split(/([(（][^()（）]*[)）])/)
+    .map((part, i) => {
+      if (i % 2) return part;
+      let t = part.replace(/재태\s*(?=\d)/g, "").replace(/출생\s*체중(?=\s*\d)/g, "몸무게");
+      // "가족 중에 … 있던 분은요?"에 "특이사항은 없어요." — 앞에 답이 있으면 빼고, 이것뿐이면 말로 바꾼다.
+      t = t.replace(/([.!?…]\s*)?특이\s*(?:사항|병력)(?:은|이)?\s*(없어요|없습니다)[.!]?/g, (_, before, end) => (before ? before.trim() : `그런 건 ${end}.`));
+      for (const [from, to] of PLAIN_TALK) {
+        if (new RegExp(from).test(said)) continue;
+        t = t.replace(new RegExp(`${from}(이나|은|는|이|가|을|를|나|과|와)?(?=[\\s,.!?]|$)`, "g"), (_, j) => {
+          const batchim = (to.charCodeAt(to.length - 1) - 0xac00) % 28 > 0;
+          return to + (j ? JOSA[j][batchim ? 0 : 1] : "");
+        });
+      }
+      return t;
+    })
+    .join("");
 }
 
 /** 진찰 답을 서술자 괄호로 다시 받기 위한 짧은 안내. */
