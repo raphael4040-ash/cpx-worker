@@ -35,7 +35,7 @@ import { auditEval } from "./evalAudit.js";
 import { openrouterConfigured, openrouterModel, callOpenRouter, isOpenRouterDead, isOpenRouterBusy, probeOpenRouter } from "./openrouterBackend.js";
 import { misconductReply, sanitizeForEval, withoutForgedLines, rudeNote, evalNote, withNote, nextMisconductState } from "./misconduct.js";
 import { peLocalReply, peTurnNote, orientationNote } from "./peMatch.js";
-import { sanitizeMessages, neuronsFor, tokenCounts, extractReply, withTurnReminder, phaseFor, looksLikeEvaluation, withNotYetEvalNote, FEEDBACK_SYSTEM, feedbackOnlyMessages, insertFeedback, isOpeningTurn, isGreetingTurn, GREETING_REPLIES, isPeActionTurn, missingPeNarration, withPeNarratorNote, wrapExamGuide, dropStudentEcho, dropRoleTags, dropTestResultNarration, dropScenarioIds, plainTalk, isClosingTurn, CLOSING_REPLIES, promptPhaseFor, withTimeout, isCapacityError, parseUserLimit, validUid, MAX_USER_LIMIT, isUnlimitedUser, isTesterUser } from "./aiLimits.js";
+import { sanitizeMessages, neuronsFor, tokenCounts, extractReply, withTurnReminder, phaseFor, looksLikeEvaluation, withNotYetEvalNote, FEEDBACK_SYSTEM, feedbackOnlyMessages, insertFeedback, isOpeningTurn, isGreetingTurn, GREETING_REPLIES, isPeActionTurn, missingPeNarration, withPeNarratorNote, wrapExamGuide, dropStudentEcho, dropRoleTags, dropTestResultNarration, dropScenarioIds, dropMenstrualAdvice, plainTalk, isClosingTurn, CLOSING_REPLIES, promptPhaseFor, withTimeout, isCapacityError, parseUserLimit, validUid, MAX_USER_LIMIT, isUnlimitedUser, isTesterUser } from "./aiLimits.js";
 
 // 한국어 환자 연기 품질·뉴런 단가를 같이 보고 고른 기본값. wrangler.toml 의 AI_MODEL 로 바꾼다.
 const DEFAULT_AI_MODEL = "@cf/google/gemma-4-26b-a4b-it";
@@ -650,6 +650,7 @@ export async function handleAiChat(request, env, cfg, cors) {
   let audit = null;
   if (phase === "eval") {
     reply = dropScenarioIds(reply, (listScenarios(session.topic) || []).map((x) => x.id));
+    reply = dropMenstrualAdvice(reply, session.age, session.topic);
     let unreadable = false;
     try {
       // 이상 활력징후는 학생이 본 지시문 값으로만 본다(doorVitals) — 예전 세션은 시나리오 값으로.
