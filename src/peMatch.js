@@ -277,10 +277,19 @@ export function isPlanOnlyTurn(text) {
 // "양쪽 팔 혈압", "두 팔 혈압"은 카드의 "양팔 혈압" 칸이다 — 띄어 쓰거나 "쪽"을 넣으면 이름이 안 맞아 모델로 넘어갔고,
 // 모델은 양팔 값을 지어내며 좌우를 뒤집었다(2026-12-08 밤 면담 점검, 대동맥박리).
 const ARMS = /양\s*쪽\s*팔|양\s+팔|두\s*팔|좌우\s*팔|팔\s*양쪽/g;
+const HANDS_OUT = /(?:^|[\s,])(?:양쪽\s*|두\s*|양)?(?:손|팔)(?:을|를|도|이랑\s*팔)?\s*(?:(?:앞으로|나란히|쭉|쫙|좀|한번|한\s*번|이렇게)\s*){0,4}(?:뻗|내밀|펴|펼치|펼쳐)(?![^.?!]*(?:손목|젖혀|젖히|손가락|코\s|힘|눌러|버티|버텨))|^떨리(?:는지|나)\s*(?:좀\s*|한번\s*)?볼게요?$/;
 export function matchFindings(text, findings) {
   if (!text || !findings || ASKING.test(text.trim())) return null;
   text = text.replace(ARMS, "양팔");
   const keys = Object.keys(findings);
+  // "두 손 앞으로 쭉 내밀어보세요"는 손떨림을 보는 진찰이다 — 카드에 "손: 양손을 뻗으면 잔떨림이 뚜렷하다"가 있는데
+  // 환자가 "(양손을 앞으로 뻗으며) 이렇게요?"라고만 답했다(2026-12-29 매일 점검, 음주 상담).
+  if (HANDS_OUT.test(text)) {
+    const tremor = keys.filter((k) => /^(?:손|손·신경계|손 떨림|떨림|자세(?:·동작)? 시 떨림)$/.test(k) && /떨림/.test(k + findings[k]));
+    const posture = tremor.filter((k) => k.startsWith("자세"));
+    if (tremor.length) return (posture.length ? posture : tremor.slice(0, 1)).map((key) => ({ key, text: findings[key] }));
+  }
+
   const matched = new Set();
   const direct = keys.filter((k) => {
     const base = k.replace(/\(.*?\)/g, "").trim();

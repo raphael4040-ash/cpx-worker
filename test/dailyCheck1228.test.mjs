@@ -13,6 +13,8 @@ test("환자가 카드 표기를 그대로 읽으면 쉬운 말로 바꾼다", (
   assert.equal(plainTalk("질 출혈이나 배 아픈 건 없어요."), "아래로 피 비치는 것이나 배 아픈 건 없어요.");
   assert.equal(plainTalk("의식 소실은 없었어요."), "정신을 잃은 적은 없었어요.");
   assert.equal(plainTalk("가슴 통증이나 객혈, 체중감소는 없어요."), "가슴 통증이나 피 섞인 가래, 살 빠진 것은 없어요.");
+  assert.equal(plainTalk("열은 안 나고, 체중 감소도 없어요."), "열은 안 나고, 살 빠진 것도 없어요.");
+  assert.equal(plainTalk("심한 배뇨통은 없어요."), "소변볼 때 심하게 아픈 것은 없어요.");
   assert.equal(plainTalk("체중 감소나 밤에 땀 나는 건 없어요."), "살 빠진 것이나 밤에 땀 나는 건 없어요.");
   assert.equal(plainTalk("특이사항은 없어요."), "그런 건 없어요.");
   assert.equal(plainTalk("그런 분은 없어요. 특이사항은 없어요. 다들 건강하세요."), "그런 분은 없어요. 다들 건강하세요.");

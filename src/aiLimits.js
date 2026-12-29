@@ -278,7 +278,8 @@ export function dropRoleTags(reply) {
  * 진찰 이름에 붙은 "검사"("(롬버그 검사: …)", "(소리굽쇠 검사: …)")는 건드리지 않는다.
  */
 // "신경 검사도 할게요"에 "(신경전도검사: … 축삭 손상 소견 관찰됨)"을 지어냈다(2026-12-27 매일 점검, 당뇨 신경병증).
-const TEST_RESULT_PAREN = /\s*[(（][^()（）]*(?:심전도|ECG|EKG|CT|MRI|엑스레이|X-?선|흉부\s*사진|초음파|피\s*검사|혈액\s*검사|소변\s*검사|신경\s*전도|근전도|뇌파|폐\s*기능\s*검사|내시경|조직\s*검사|수면\s*다원|검사\s*결과|결과가\s*나)[^()（）]*[)）]\s*/gi;
+// "검사는 따로 안 하고 약 먼저 드셔보세요"에 "(그 검사: 특이소견 없음) 네, 알겠습니다."라고 답했다(2026-12-29 매일 점검, 기침).
+const TEST_RESULT_PAREN = /\s*[(（][^()（）]*(?:심전도|ECG|EKG|CT|MRI|엑스레이|X-?선|흉부\s*사진|초음파|피\s*검사|혈액\s*검사|소변\s*검사|신경\s*전도|근전도|뇌파|폐\s*기능\s*검사|내시경|조직\s*검사|수면\s*다원|검사\s*결과|결과가\s*나|(?<![가-힣])그\s*검사\s*[:：])[^()（）]*[)）]\s*/gi;
 export function dropTestResultNarration(reply) {
   const s = String(reply || "");
   // "(검사 결과는 이 자리에서 제공되지 않습니다.)" 같은 안내는 결과가 아니다 — 둔다.
@@ -303,9 +304,11 @@ export function dropScenarioIds(reply, ids = []) {
 // 환자가 카드의 표기를 그대로 읽었다 — "배뇨통은 없어요", "활동성 출혈은 없어요", "재태 38주에 출생체중 3.1 킬로그램"
 // (2026-12-26~28 매일 점검, 10번). 지시문(규칙 3)이 바꿔 말하라고 하지만 가끔 그대로 나와, 환자 말만 쉬운 말로 바꾼다.
 const PLAIN_TALK = [
+  ["심한\\s*배뇨통", "소변볼 때 심하게 아픈 것"],
   ["배뇨통", "소변볼 때 통증"],
   ["질\\s*출혈", "아래로 피 비치는 것"],
   ["객혈", "피 섞인 가래"],
+  ["토혈", "피 토한 것"],
   ["혈뇨", "피 섞인 소변"],
   ["잔뇨감", "소변이 남은 느낌"],
   ["활동성\\s*출혈", "피 나는 것"],
@@ -313,7 +316,7 @@ const PLAIN_TALK = [
   ["체중\\s*감소", "살 빠진 것"],
   ["야간\\s*발한", "밤에 땀 나는 것"],
 ];
-const JOSA = { "은": ["은", "는"], "는": ["은", "는"], "이": ["이", "가"], "가": ["이", "가"], "을": ["을", "를"], "를": ["을", "를"], "이나": ["이나", "나"], "나": ["이나", "나"], "과": ["과", "와"], "와": ["과", "와"] };
+const JOSA = { "은": ["은", "는"], "는": ["은", "는"], "이": ["이", "가"], "가": ["이", "가"], "을": ["을", "를"], "를": ["을", "를"], "이나": ["이나", "나"], "나": ["이나", "나"], "과": ["과", "와"], "와": ["과", "와"], "이랑": ["이랑", "랑"], "랑": ["이랑", "랑"], "도": ["도", "도"], "만": ["만", "만"] };
 /** 괄호 밖 환자 말에서 어려운 표기를 쉬운 말로 바꾼다. 학생이 그 말을 먼저 썼으면 그대로 둔다. */
 export function plainTalk(reply, studentText = "") {
   const said = String(studentText || "");
@@ -326,7 +329,7 @@ export function plainTalk(reply, studentText = "") {
       t = t.replace(/([.!?…]\s*)?특이\s*(?:사항|병력)(?:은|이)?\s*(없어요|없습니다)[.!]?/g, (_, before, end) => (before ? before.trim() : `그런 건 ${end}.`));
       for (const [from, to] of PLAIN_TALK) {
         if (new RegExp(from).test(said)) continue;
-        t = t.replace(new RegExp(`${from}(이나|은|는|이|가|을|를|나|과|와)?(?=[\\s,.!?]|$)`, "g"), (_, j) => {
+        t = t.replace(new RegExp(`${from}(이나|이랑|은|는|이|가|을|를|나|과|와|랑|도|만)?(?=[\\s,.!?]|$)`, "g"), (_, j) => {
           const batchim = (to.charCodeAt(to.length - 1) - 0xac00) % 28 > 0;
           return to + (j ? JOSA[j][batchim ? 0 : 1] : "");
         });
@@ -334,6 +337,24 @@ export function plainTalk(reply, studentText = "") {
       return t;
     })
     .join("");
+}
+
+/**
+ * 62살 환자의 실신 면담 개선점에 "월경은 하시는지, 임신 가능성은 있으신지 확인해 보셨어야 합니다."가 나왔다(2026-12-29 매일 점검).
+ * 60살부터는 개선점에서 월경·임신을 물으라는 줄을 뺀다. 그 줄뿐이면 칸이 비므로 그대로 둔다. 월경·질 출혈 주제는 폐경을 묻는 것이 맞아 두고, 기록 블록은 건드리지 않는다.
+ */
+export function dropMenstrualAdvice(reply, age, topic = "") {
+  const s = String(reply || "");
+  if (!(Number(age) >= 60) || /월경|질\s*(?:분비물|출혈)|유방/.test(topic)) return s;
+  const lines = s.split("\n");
+  const from = lines.findIndex((l) => /^[ \t>#*]*(?:\d+[.)]\s*)?(?:\*\*)?\s*개선점/.test(l));
+  if (from < 0) return s;
+  let to = lines.findIndex((l, i) => i > from && /^[ \t>#*\d.]*(?:\*\*)?\s*(?:임상\s*추론\s*코칭|잘한\s*점|복습|대화 확인으로 조정)|^```/.test(l));
+  if (to < 0) to = lines.length;
+  const unfit = (l) => /월경|생리(?!적|\s*식염)|임신/.test(l);
+  const body = lines.slice(from + 1, to);
+  if (!body.some((l) => l.trim() && !unfit(l))) return s;
+  return [...lines.slice(0, from + 1), ...body.filter((l) => !unfit(l)), ...lines.slice(to)].join("\n");
 }
 
 /** 진찰 답을 서술자 괄호로 다시 받기 위한 짧은 안내. */
