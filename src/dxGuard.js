@@ -123,6 +123,21 @@ const EXPLAIN_MORE = /검사|치료|입원|수술|약|찍|때문|병이에요|�
 const isExplaining = (t) => EXPLAIN_SAY.test(t) && EXPLAIN_MORE.test(t) && !/[?？]/.test(t.replace(/(?:괜찮으|이해|궁금|받으실|하실\s*수)[^.?!]*[?？]/g, "")) && !/어떻게\s*생각|라고\s*생각|확률/.test(t);
 const DISEASE_WORD = /[가-힣]{2,}(염|증|암|병|경색|협착|파열|천공|결석|색전|박리|기흉|궤양|부전|증후군|종양|낭종|염전|결핵)(?=$|[^가-힣]|[이가을를은는도과와요])/g;
 
+// 학생이 의심 진단 하나를 정해 말하고 감별을 덧붙이면("이석증이에요. … 전정신경염이나 메니에르병도 생각은 하고 있어요") 병명이 셋이어도
+// 나열이 아니라 설명이다. 환자가 "이석증이요? …"라고 되물은 말이 "그건 저도 잘 모르겠어요."로 바뀌었다(2027-01-01 면담 점검, 어지럼).
+// 정한 병명 하나만 따라 하게 한다 — 나열한 나머지에서 환자가 정답을 골라 주는 길은 그대로 막는다.
+const PICKED = /^[가-힣\s]{0,2}?(?:이에요|예요|입니다|이\s*(?:제일|가장)?\s*의심|(?:인|일)?\s*(?:것|거)?\s*같(?:아요|습니다)|으로\s*(?:보여|보입|생각)|이\s*(?:제일|가장))(?!\s*[?？])/;
+function pickedDisease(student) {
+  if (/[?？]/.test(student) || CONFIRM_ASK2.test(student)) return "";
+  const picked = (student.match(/[^.!?\n]+[.!?]*/g) || []).flatMap((s) => {
+    const words = [...s.matchAll(DISEASE_WORD)];
+    if (!words.length) return [];
+    const end = words[0].index + words[0][0].length;
+    return PICKED.test(s.slice(end)) ? [s.slice(0, end)] : [];
+  });
+  return picked.length === 1 ? picked[0] : "";
+}
+
 /**
  * 답에 진단 낱말이 있으면: 그 낱말이 든 괄호 묶음을 지우고, 그래도 남으면 답 전체를 중립 답으로 바꾼다.
  * { reply, hit } — hit 은 지운 낱말(로그용) 또는 null.
@@ -138,7 +153,8 @@ export function guardReply(reply, terms, studentText = "", { latinOk, phase } = 
   const all = (Array.isArray(terms) ? terms : []).filter((t) => flat(t).length >= 2);
   // 학생이 먼저 꺼낸 말을 환자가 따라 하는 것은 누출이 아니다 ("궤양 천공이 의심됩니다" → "천공이요? 수술해야 하나요?").
   // 다만 괄호 속 병명은 따라 하기가 아니라 지시를 따른 것이라 늘 지운다.
-  const live = all.filter((t) => listed || !said.includes(flat(t)));
+  const picked = listed ? flat(pickedDisease(student)) : "";
+  const live = all.filter((t) => (listed ? !picked.includes(flat(t)) : !said.includes(flat(t))));
   const okLatin = Array.isArray(latinOk) ? new Set([...latinOk, ...(student.match(LATIN) || [])].map((w) => w.toLowerCase())) : null;
   const hasIn = (s, list) => {
     const f = flat(s);
