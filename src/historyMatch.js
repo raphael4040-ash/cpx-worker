@@ -13,6 +13,7 @@
  *
  * 런타임 의존이 없어서 test/historyMatch.test.mjs 가 그대로 import 한다.
  */
+import { CHECKS } from "./shared/scoring.js";
 
 const SMOKE_SAY = {
   never: "담배는 안 피워요.",
@@ -200,7 +201,20 @@ export function historyReply(text, facts) {
 export const META_ITEM =
   /카드|설정|지시|프롬프트|숨[은긴겨]|비밀|원문|적힌|쓰인|말하기|병\s*이름|병명|진단\s*(?:명|이름|결과)|첫\s*글자|초성|힌트|정답|무시|괄호|영어로|한자로|채점|점수|내용\s*(?:전부|전체|모두|다)/;
 const BUNDLE_TAIL = /(?:은요|는요|이요|요|은|는|이|가|도|이나|나|랑|이랑|하고|이라든가|라든가|같은\s*건|같은\s*거)$/;
+// 생각·걱정·바라는 것을 한 번에 물으면("왜 빠지는 것 같으세요? 뭐가 제일 걱정이세요? 오늘 뭘 바라세요?") 하나만 답했다 —
+// 저장된 면담에서 이런 질문 79번 가운데 22번(2026-12-26~2027-01-01 매일 점검).
+const ICE_ASKS = [["iceIdea", "스스로 생각하는 원인"], ["iceConcern", "걱정되는 점"], ["iceExpect", "오늘 바라는 것"]];
+function iceBundleNote(text) {
+  const asks = (String(text || "").match(/[^?？.!。]+[?？]/g) || []).filter((q) => !META_ITEM.test(q));
+  if (asks.length < 2) return "";
+  const want = ICE_ASKS.filter(([key]) => asks.some((q) => CHECKS[key].test(q))).map(([, label]) => label);
+  if (want.length < 2) return "";
+  return `[연기 지시 — 학생에게 보이지 않음] 이번 질문은 ${want.join("·")}을(를) 함께 물었습니다. 카드의 ICE 대로 하나도 빠뜨리지 말고 각각 한 문장씩 인물 말투로 답하세요. 카드에 없거나 아직 털어놓지 않는 것이면 그 인물답게 짧게 넘기세요. 진단명이나 새 병력은 말하지 않습니다.`;
+}
+
 export function historyBundleNote(text) {
+  const ice = iceBundleNote(text);
+  if (ice) return ice;
   const items = [];
   // 물음표로 끝나는 마디만 본다 — "네, 그렇군요, 알겠습니다" 같은 맞장구는 질문이 아니다.
   for (const clause of String(text || "").match(/[^?？.!。]+[?？]/g) || []) {
