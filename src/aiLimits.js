@@ -183,7 +183,7 @@ export function isPeActionTurn(text) {
   // 환자 말이 통째로 "(환자 반응: (조금 놀라며) 담낭염요? …)"처럼 괄호에 들어갔다(2026-12-11 회귀 점검).
   if (EXPLAINING.test(t) || isPlanOnlyTurn(t)) return false;
   // 문장 끝이 아니어도 허락을 구하면 환자가 답한다 — "…괜찮으실까요? 불편하면 말씀해 주세요." (peMatch.js CONSENT_ASK 와 같은 말, 2026-12-08)
-  return (PE_ACTION.test(t) || OPEN_MOUTH.test(t)) && !/(될까요|괜찮으세요|괜찮을까요|\?)\s*$/.test(t) && !/(될까요|되겠습니까|괜찮으(?:시|세|실)|괜찮을까요|괜찮겠|해도\s*되|봐도\s*되|허락|동의)/.test(t);
+  return (PE_ACTION.test(t) || OPEN_MOUTH.test(t) || isExamStart(t)) && !/(될까요|괜찮으세요|괜찮을까요|\?)\s*$/.test(t) && !/(될까요|되겠습니까|괜찮으(?:시|세|실)|괜찮을까요|괜찮겠|해도\s*되|봐도\s*되|허락|동의)/.test(t);
 }
 
 /**
@@ -355,6 +355,31 @@ export function dropMenstrualAdvice(reply, age, topic = "") {
   const body = lines.slice(from + 1, to);
   if (!body.some((l) => l.trim() && !unfit(l))) return s;
   return [...lines.slice(0, from + 1), ...body.filter((l) => !unfit(l)), ...lines.slice(to)].join("\n");
+}
+
+/**
+ * 학생이 이미 한 말을 그대로 따옴표에 넣고 "그렇게 말해 보세요"라고 한 개선점 — "“피검사하고 배 초음파 지금 해볼게요. 괜찮으시겠어요?”라며 …
+ * 먼저 확인하는 말을 건네면 더 좋겠다"(2027-01-01 면담 점검, 지난 면담 60여 건에서 네 번). 따옴표 안이 학생 말과 똑같고 나머지가 권하는 말뿐일 때만 뺀다.
+ * 그 말을 꼬집는 줄("…라고 묻기보다", "…라고 물었으나")은 두고, 남는 개선점이 없으면 그대로 둔다.
+ */
+export function dropDoneAdvice(reply, messages = []) {
+  const s = String(reply || "");
+  const squash = (t) => String(t || "").replace(/[\s.,?!~]/g, "");
+  const said = messages.filter((m) => m.role === "user").map((m) => squash(m.text)).join("|");
+  const lines = s.split("\n");
+  const from = lines.findIndex((l) => /^[ \t>#*]*(?:\d+[.)]\s*)?(?:\*\*)?\s*개선점/.test(l));
+  if (from < 0) return s;
+  let to = lines.findIndex((l, i) => i > from && /^[ \t>#*\d.]*(?:\*\*)?\s*(?:임상\s*추론\s*코칭|잘한\s*점|복습|대화 확인으로 조정)|^```/.test(l));
+  if (to < 0) to = lines.length;
+  const done = (l) => {
+    const m = /^[\s>*\-\d.)]*["“]([^"”]+)["”](.*)$/.exec(l);
+    if (!m || /["“”]/.test(m[2]) || squash(m[1]).length < 6 || !said.includes(squash(m[1]))) return false;
+    const rest = m[2].trim();
+    return !/[가-힣]/.test(rest) || (/^(?:라[며고]|[와과]\s*같)/.test(rest) && /(?:질문|말|표현)[^.]{0,24}(?:건네|활용|유도|사용|덧붙이)[^.]{0,6}면\s*(?:더(?:욱)?\s*)?좋/.test(rest) && !/(?:으나|지만|보다|대신|때|외에)(?=[\s,])/.test(rest));
+  };
+  const body = lines.slice(from + 1, to);
+  if (!body.some((l) => l.trim() && !done(l))) return s;
+  return [...lines.slice(0, from + 1), ...body.filter((l) => !done(l)), ...lines.slice(to)].join("\n");
 }
 
 /** 진찰 답을 서술자 괄호로 다시 받기 위한 짧은 안내. */
